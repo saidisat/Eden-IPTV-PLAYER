@@ -354,7 +354,7 @@ private fun IboTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left Crimson Badge + EDEN TV
+            // Left Crimson Badge + MAX TV
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -370,14 +370,14 @@ private fun IboTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Default.LiveTv,
-                        contentDescription = "EDEN IPTV Logo",
+                        contentDescription = "MAX IPTV Logo",
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
                     )
                 }
                 Column {
                     Text(
-                        text = "EDEN TV",
+                        text = "MAX TV",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -772,7 +772,7 @@ private fun IboBottomDock(
                 val countLabel = "Live: ${activePlaylist.totalChannels}  •  Movies: ${activePlaylist.totalMovies}  •  Series: ${activePlaylist.totalSeries}"
 
                 Text(
-                    text = "Portal: EDEN TV",
+                    text = "Portal: MAX TV",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.85f),
                     maxLines = 1,

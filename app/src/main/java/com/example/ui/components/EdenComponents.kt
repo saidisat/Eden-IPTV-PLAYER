@@ -745,13 +745,13 @@ private fun PlaylistPortalHeader() {
         ) {
             Icon(
                 imageVector = Icons.Default.PlayArrow,
-                contentDescription = "EDEN IPTV",
+                contentDescription = "MAX IPTV",
                 tint = Color.White,
                 modifier = Modifier.size(24.dp)
             )
         }
         Text(
-            text = "EDEN",
+            text = "MAX",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
             color = Color.White
@@ -816,7 +816,7 @@ private fun PlaylistTilesSection(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "EDEN TV Account",
+                            text = "MAX TV Account",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.75f),
                             maxLines = 1,
@@ -1025,7 +1025,7 @@ private fun PlaylistPortalDisclaimer(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "EDEN IPTV doesn't sell playlists or subscriptions.",
+            text = "MAX IPTV doesn't sell playlists or subscriptions.",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = Color.White,
@@ -1033,7 +1033,7 @@ private fun PlaylistPortalDisclaimer(modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "EDEN IPTV is a General Media Player and it doesn't include any content or playlists.",
+            text = "MAX IPTV is a General Media Player and it doesn't include any content or playlists.",
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.78f),
             textAlign = TextAlign.Center

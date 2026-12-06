@@ -100,7 +100,7 @@ fun PlaylistsScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Manage EDEN IPTV accounts and player preferences.",
+                text = "Manage MAX IPTV accounts and player preferences.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -404,8 +404,8 @@ private fun PlaylistSourceCard(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete Playlist?") },
-            text = { Text("Remove \"${playlist.name}\" and all its cached channels from EDEN IPTV?") },
+            title = { Text("Delete Account?") },
+            text = { Text("Remove \"${playlist.name}\" and all its cached channels from MAX IPTV?") },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete() }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)

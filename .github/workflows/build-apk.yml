@@ -1,4 +1,4 @@
-name: Build EDEN IPTV APK
+name: Build MAX IPTV APK
 
 on:
   push:
@@ -33,5 +33,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EDEN-IPTV-apk
+          name: MAX-IPTV-apk
           path: app/build/outputs/apk/debug/app-debug.apk

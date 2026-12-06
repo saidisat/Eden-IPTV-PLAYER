@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "EDEN IPTV"
+rootProject.name = "MAX IPTV"
 
 include(":app")

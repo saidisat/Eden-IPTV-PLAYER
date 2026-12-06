@@ -214,7 +214,7 @@ class MainViewModel(
     ) {
         val cleanUser = username.trim()
         addXtreamPlaylist(
-            name = cleanUser.ifBlank { "EDEN IPTV" },
+            name = cleanUser.ifBlank { "MAX IPTV" },
             serverUrl = XtreamApiClient.INTEGRATED_PORTAL_URL,
             username = cleanUser,
             password = password.trim(),
