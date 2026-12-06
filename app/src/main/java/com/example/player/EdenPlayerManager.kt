@@ -2,6 +2,7 @@ package com.example.player
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -16,6 +17,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.example.data.local.BufferPreset
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,11 +65,33 @@ class EdenPlayerManager(
 ) {
     private var exoPlayer: ExoPlayer? = null
     private var currentBufferPreset: BufferPreset = BufferPreset.BALANCED
-    private var currentUserAgent: String = "EDEN-IPTV/1.0"
+
+    @Volatile
+    private var currentUserAgent: String = "EDEN-IPTV/1.0 (Android)"
+
+    @Volatile
     private var currentReferrer: String = ""
+
+    private val _playerFlow = MutableStateFlow<ExoPlayer?>(null)
+    val playerFlow: StateFlow<ExoPlayer?> = _playerFlow.asStateFlow()
 
     private val _playbackState = MutableStateFlow(PlayerPlaybackState())
     val playbackState: StateFlow<PlayerPlaybackState> = _playbackState.asStateFlow()
+
+    private val streamingHttpClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .addInterceptor { chain ->
+                val reqBuilder = chain.request().newBuilder()
+                val ua = currentUserAgent.ifBlank { "EDEN-IPTV/1.0 (Android)" }
+                reqBuilder.header("User-Agent", ua)
+                val ref = currentReferrer
+                if (ref.isNotBlank()) {
+                    reqBuilder.header("Referer", ref)
+                }
+                chain.proceed(reqBuilder.build())
+            }
+            .build()
+    }
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -80,6 +106,10 @@ class EdenPlayerManager(
                 isLive = player?.isCurrentMediaItemLive ?: _playbackState.value.isLive,
                 durationMs = (player?.duration ?: 0L).coerceAtLeast(0L)
             )
+        }
+
+        override fun onRenderedFirstFrame() {
+            _playbackState.value = _playbackState.value.copy(isBuffering = false)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -112,28 +142,28 @@ class EdenPlayerManager(
 
     fun getOrCreatePlayer(
         bufferPreset: BufferPreset = BufferPreset.BALANCED,
-        userAgent: String = "EDEN-IPTV/1.0",
+        userAgent: String = "EDEN-IPTV/1.0 (Android)",
         referrer: String = ""
     ): ExoPlayer {
-        val headersChanged = userAgent != currentUserAgent || referrer != currentReferrer
-        val presetChanged = bufferPreset != currentBufferPreset
-        if (exoPlayer != null && !headersChanged && !presetChanged) {
-            return exoPlayer!!
+        currentUserAgent = userAgent.ifBlank { "EDEN-IPTV/1.0 (Android)" }
+        currentReferrer = referrer
+
+        val existing = exoPlayer
+        if (existing != null && bufferPreset == currentBufferPreset) {
+            return existing
         }
 
         release()
         currentBufferPreset = bufferPreset
-        currentUserAgent = userAgent.ifBlank { "EDEN-IPTV/1.0" }
-        currentReferrer = referrer
 
-        val headers = mutableMapOf<String, String>()
-        if (currentReferrer.isNotBlank()) {
-            headers["Referer"] = currentReferrer
-        }
+        val dataSourceFactory = OkHttpDataSource.Factory(streamingHttpClient)
 
-        val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent(currentUserAgent)
-            .setDefaultRequestProperties(headers)
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+            .setTsExtractorFlags(
+                DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+            )
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -148,9 +178,26 @@ class EdenPlayerManager(
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
 
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setExceedVideoConstraintsIfNecessary(true)
+                .setExceedRendererCapabilitiesIfNecessary(true)
+                .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                .setAllowVideoNonSeamlessAdaptiveness(true)
+                .build()
+        }
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
         val player = ExoPlayer.Builder(context, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setTrackSelector(trackSelector)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory))
             .setLoadControl(loadControl)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
             .build()
             .apply {
                 addListener(playerListener)
@@ -158,6 +205,7 @@ class EdenPlayerManager(
             }
 
         exoPlayer = player
+        _playerFlow.value = player
         return player
     }
 
@@ -166,7 +214,7 @@ class EdenPlayerManager(
         isLive: Boolean,
         startPositionMs: Long = 0L,
         bufferPreset: BufferPreset = BufferPreset.BALANCED,
-        userAgent: String = "EDEN-IPTV/1.0",
+        userAgent: String = "EDEN-IPTV/1.0 (Android)",
         referrer: String = ""
     ) {
         val player = getOrCreatePlayer(bufferPreset, userAgent, referrer)
@@ -257,6 +305,7 @@ class EdenPlayerManager(
         exoPlayer?.removeListener(playerListener)
         exoPlayer?.release()
         exoPlayer = null
+        _playerFlow.value = null
     }
 
     private fun extractTracks(tracks: Tracks) {

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.view.LayoutInflater
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -87,6 +88,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import com.example.R
 import com.example.data.local.MediaType
 import com.example.ui.components.ChannelLogoBox
 import com.example.ui.components.EdenSearchBar
@@ -177,7 +179,7 @@ fun PlayerScreen(
         }
     }
 
-    val exoPlayer = remember { playerViewModel.getExoPlayer() }
+    val exoPlayer by playerViewModel.currentPlayer.collectAsStateWithLifecycle()
 
     Box(
         modifier = modifier
@@ -203,7 +205,7 @@ fun PlayerScreen(
         if (exoPlayer != null) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.view_eden_player, null, false) as PlayerView).apply {
                         useController = false
                         keepScreenOn = true
                         player = exoPlayer
@@ -214,6 +216,9 @@ fun PlayerScreen(
                         playerView.player = exoPlayer
                     }
                     playerView.resizeMode = playbackState.resizeMode.media3Mode
+                },
+                onRelease = { playerView ->
+                    playerView.player = null
                 },
                 modifier = Modifier.fillMaxSize()
             )

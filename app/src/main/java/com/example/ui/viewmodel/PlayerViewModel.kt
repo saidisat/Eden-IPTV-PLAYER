@@ -44,6 +44,7 @@ class PlayerViewModel(
 ) : ViewModel() {
 
     val playbackState: StateFlow<PlayerPlaybackState> = playerManager.playbackState
+    val currentPlayer: StateFlow<ExoPlayer?> = playerManager.playerFlow
 
     private val _mediaMeta = MutableStateFlow(ActiveMediaMeta())
     val mediaMeta: StateFlow<ActiveMediaMeta> = _mediaMeta.asStateFlow()
