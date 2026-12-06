@@ -58,16 +58,28 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.example.data.local.AppThemeColor
 import com.example.data.local.BufferPreset
+import com.example.data.local.PlayerEngine
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistType
 import com.example.data.local.UserSettings
 import com.example.data.repository.SyncProgress
 import com.example.ui.components.SyncProgressBanner
+import com.example.ui.theme.EdenBlueBright
+import com.example.ui.theme.EdenCrimsonBright
+import com.example.ui.theme.EdenGreenBright
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaylistsScreen(
     playlists: List<PlaylistEntity>,
@@ -79,6 +91,8 @@ fun PlaylistsScreen(
     onDeletePlaylist: (Long) -> Unit,
     onOpenAddAccount: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeColor: (AppThemeColor) -> Unit,
+    onSelectPlayerEngine: (PlayerEngine) -> Unit,
     onSelectXtreamFormat: (String) -> Unit,
     onSelectBufferPreset: (BufferPreset) -> Unit,
     onUpdateUserAgent: (String) -> Unit,
@@ -184,10 +198,61 @@ fun PlaylistsScreen(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
+                    Text("App Theme Color", style = MaterialTheme.typography.titleSmall)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppThemeColor.entries.forEach { colorOption ->
+                            val swatch = when (colorOption) {
+                                AppThemeColor.RED -> EdenCrimsonBright
+                                AppThemeColor.BLUE -> EdenBlueBright
+                                AppThemeColor.GREEN -> EdenGreenBright
+                            }
+                            FilterChip(
+                                selected = settings.themeColor == colorOption,
+                                onClick = { onSelectThemeColor(colorOption) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch)
+                                    )
+                                },
+                                label = { Text(colorOption.label) },
+                                modifier = Modifier.testTag("settings_theme_${colorOption.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                    Text("Video Player Engine", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Switch between ExoPlayer and VLC Intégré for maximum stream compatibility",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerEngine.entries.forEach { engine ->
+                            FilterChip(
+                                selected = settings.playerEngine == engine,
+                                onClick = { onSelectPlayerEngine(engine) },
+                                label = { Text(engine.label) },
+                                modifier = Modifier.testTag("settings_engine_${engine.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
                     Text("Xtream Live Stream Format", style = MaterialTheme.typography.titleSmall)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("m3u8" to "HLS (.m3u8)", "ts" to "MPEG-TS (.ts)").forEach { (fmt, label) ->
+                        listOf("ts" to "MPEG-TS (.ts)", "m3u8" to "HLS (.m3u8)").forEach { (fmt, label) ->
                             FilterChip(
                                 selected = settings.preferredXtreamOutput == fmt,
                                 onClick = { onSelectXtreamFormat(fmt) },

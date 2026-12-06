@@ -1,12 +1,17 @@
 package com.example.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.data.local.ChannelEntity
 import com.example.data.local.EpgProgramEntity
+import com.example.data.local.PlayerEngine
 import com.example.data.local.PreferencesManager
+import com.example.data.remote.OnlineSubtitleItem
+import com.example.data.remote.OnlineSubtitleRepository
 import com.example.data.repository.IptvRepository
 import com.example.player.EdenPlayerManager
 import com.example.player.MediaTrackInfo
@@ -23,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.videolan.libvlc.util.VLCVideoLayout
 
 data class ActiveMediaMeta(
     val title: String = "",
@@ -36,10 +42,19 @@ data class ActiveMediaMeta(
     val referrer: String = ""
 )
 
+data class OnlineSubtitleUiState(
+    val isSearching: Boolean = false,
+    val isDownloading: Boolean = false,
+    val results: List<OnlineSubtitleItem> = emptyList(),
+    val errorMessage: String? = null,
+    val statusMessage: String? = null
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerViewModel(
     private val repository: IptvRepository,
     private val preferencesManager: PreferencesManager,
+    private val onlineSubtitleRepository: OnlineSubtitleRepository,
     val playerManager: EdenPlayerManager
 ) : ViewModel() {
 
@@ -51,6 +66,9 @@ class PlayerViewModel(
 
     private val _liveChannels = MutableStateFlow<List<ChannelEntity>>(emptyList())
     val liveChannels: StateFlow<List<ChannelEntity>> = _liveChannels.asStateFlow()
+
+    private val _subtitleUiState = MutableStateFlow(OnlineSubtitleUiState())
+    val subtitleUiState: StateFlow<OnlineSubtitleUiState> = _subtitleUiState.asStateFlow()
 
     val channelEpg: StateFlow<List<EpgProgramEntity>> = _mediaMeta
         .flatMapLatest { meta ->
@@ -88,6 +106,7 @@ class PlayerViewModel(
             return
         }
 
+        _subtitleUiState.value = OnlineSubtitleUiState()
         _mediaMeta.value = ActiveMediaMeta(
             title = title,
             streamUrl = streamUrl,
@@ -102,14 +121,16 @@ class PlayerViewModel(
 
         viewModelScope.launch {
             val settings = preferencesManager.settingsFlow.first()
-            val resolvedUa = userAgent.ifBlank { settings.defaultUserAgent }
+            val resolvedUa = EdenPlayerManager.resolveUserAgent(userAgent.ifBlank { settings.defaultUserAgent })
             playerManager.playMedia(
                 url = streamUrl,
                 isLive = isLive,
                 startPositionMs = startPositionMs,
                 bufferPreset = settings.bufferPreset,
                 userAgent = resolvedUa,
-                referrer = referrer
+                referrer = referrer,
+                engine = settings.playerEngine,
+                preferredXtreamFormat = settings.preferredXtreamOutput
             )
 
             if (channelId > 0L) {
@@ -128,6 +149,7 @@ class PlayerViewModel(
 
     fun switchLiveChannel(channel: ChannelEntity) {
         saveCurrentProgress()
+        _subtitleUiState.value = OnlineSubtitleUiState()
         _mediaMeta.value = ActiveMediaMeta(
             title = channel.name,
             streamUrl = channel.streamUrl,
@@ -141,19 +163,136 @@ class PlayerViewModel(
         )
         viewModelScope.launch {
             val settings = preferencesManager.settingsFlow.first()
-            val resolvedUa = channel.userAgent.ifBlank { settings.defaultUserAgent }
+            val resolvedUa = EdenPlayerManager.resolveUserAgent(channel.userAgent.ifBlank { settings.defaultUserAgent })
             playerManager.playMedia(
                 url = channel.streamUrl,
                 isLive = true,
                 startPositionMs = 0L,
                 bufferPreset = settings.bufferPreset,
                 userAgent = resolvedUa,
-                referrer = channel.referrer
+                referrer = channel.referrer,
+                engine = settings.playerEngine,
+                preferredXtreamFormat = settings.preferredXtreamOutput
             )
             repository.updateWatchProgress(channel.id, 0L, 0L)
             repository.refreshShortEpgForChannel(channel)
         }
     }
+
+    fun switchPlayerEngine(engine: PlayerEngine) {
+        viewModelScope.launch {
+            val settings = preferencesManager.settingsFlow.first()
+            preferencesManager.setPlayerEngine(engine)
+            playerManager.switchEngineAndReplay(engine, settings.bufferPreset)
+        }
+    }
+
+    fun searchOnlineSubtitles(
+        query: String,
+        season: Int?,
+        episode: Int?,
+        langFilter: String
+    ) {
+        viewModelScope.launch {
+            _subtitleUiState.value = OnlineSubtitleUiState(isSearching = true)
+            val result = onlineSubtitleRepository.searchSubtitles(
+                rawTitle = query,
+                season = season,
+                episode = episode,
+                langFilter = langFilter
+            )
+            result.onSuccess { list ->
+                _subtitleUiState.value = OnlineSubtitleUiState(
+                    isSearching = false,
+                    results = list,
+                    errorMessage = if (list.isEmpty()) "No subtitles found. Try simplifying the title or changing language." else null
+                )
+            }.onFailure { err ->
+                _subtitleUiState.value = OnlineSubtitleUiState(
+                    isSearching = false,
+                    errorMessage = err.message ?: "Subtitle search failed"
+                )
+            }
+        }
+    }
+
+    fun applyOnlineSubtitle(item: OnlineSubtitleItem, onApplied: () -> Unit = {}) {
+        viewModelScope.launch {
+            _subtitleUiState.value = _subtitleUiState.value.copy(
+                isDownloading = true,
+                errorMessage = null,
+                statusMessage = "Downloading ${item.languageName} subtitle..."
+            )
+            val result = onlineSubtitleRepository.downloadSubtitleToCache(
+                url = item.url,
+                preferredName = "${item.languageName}_${item.fileName}"
+            )
+            result.onSuccess { downloaded ->
+                playerManager.attachExternalSubtitle(
+                    uri = downloaded.fileUri,
+                    mimeType = downloaded.mimeType,
+                    label = item.languageName
+                )
+                _subtitleUiState.value = _subtitleUiState.value.copy(
+                    isDownloading = false,
+                    statusMessage = "Loaded: ${item.languageName}"
+                )
+                onApplied()
+            }.onFailure { err ->
+                _subtitleUiState.value = _subtitleUiState.value.copy(
+                    isDownloading = false,
+                    statusMessage = null,
+                    errorMessage = err.message ?: "Failed to load subtitle"
+                )
+            }
+        }
+    }
+
+    fun applyDirectSubtitleUrl(rawUrl: String, onApplied: () -> Unit = {}) {
+        val cleaned = rawUrl.trim()
+        if (!cleaned.startsWith("http://", true) && !cleaned.startsWith("https://", true)) {
+            _subtitleUiState.value = _subtitleUiState.value.copy(
+                errorMessage = "Enter a valid http:// or https:// subtitle URL"
+            )
+            return
+        }
+        viewModelScope.launch {
+            _subtitleUiState.value = _subtitleUiState.value.copy(
+                isDownloading = true,
+                errorMessage = null,
+                statusMessage = "Downloading subtitle..."
+            )
+            val result = onlineSubtitleRepository.downloadSubtitleToCache(cleaned, "Custom Subtitle")
+            result.onSuccess { downloaded ->
+                playerManager.attachExternalSubtitle(
+                    uri = downloaded.fileUri,
+                    mimeType = downloaded.mimeType,
+                    label = "Custom"
+                )
+                _subtitleUiState.value = _subtitleUiState.value.copy(
+                    isDownloading = false,
+                    statusMessage = "Loaded custom subtitle"
+                )
+                onApplied()
+            }.onFailure {
+                // Fallback: attach remote URI directly
+                val mime = if (cleaned.contains(".vtt", true)) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
+                playerManager.attachExternalSubtitle(Uri.parse(cleaned), mime, "Remote URL")
+                _subtitleUiState.value = _subtitleUiState.value.copy(
+                    isDownloading = false,
+                    statusMessage = "Attached remote subtitle"
+                )
+                onApplied()
+            }
+        }
+    }
+
+    fun clearSubtitleFeedback() {
+        _subtitleUiState.value = _subtitleUiState.value.copy(errorMessage = null, statusMessage = null)
+    }
+
+    fun attachVlcLayout(layout: VLCVideoLayout) = playerManager.attachVlcLayout(layout)
+    fun detachVlcLayout(layout: VLCVideoLayout) = playerManager.detachVlcLayout(layout)
 
     fun zapNextChannel(delta: Int) {
         val list = _liveChannels.value
@@ -162,8 +301,6 @@ class PlayerViewModel(
         val nextIdx = if (currentIdx == -1) 0 else (currentIdx + delta + list.size) % list.size
         switchLiveChannel(list[nextIdx])
     }
-
-    fun getExoPlayer(): ExoPlayer? = runCatching { playerManager.getOrCreatePlayer() }.getOrNull()
 
     fun togglePlayPause() = playerManager.togglePlayPause()
     fun seekTo(posMs: Long) = playerManager.seekTo(posMs)
@@ -187,8 +324,9 @@ class PlayerViewModel(
 
     fun stopAndReset() {
         saveCurrentProgress()
-        playerManager.pause()
+        playerManager.stopPlayback()
         _mediaMeta.value = ActiveMediaMeta()
+        _subtitleUiState.value = OnlineSubtitleUiState()
     }
 
     override fun onCleared() {
@@ -200,11 +338,12 @@ class PlayerViewModel(
     class Factory(
         private val repository: IptvRepository,
         private val preferencesManager: PreferencesManager,
+        private val onlineSubtitleRepository: OnlineSubtitleRepository,
         private val playerManager: EdenPlayerManager
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return PlayerViewModel(repository, preferencesManager, playerManager) as T
+            return PlayerViewModel(repository, preferencesManager, onlineSubtitleRepository, playerManager) as T
         }
     }
 }

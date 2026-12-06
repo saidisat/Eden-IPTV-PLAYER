@@ -517,7 +517,7 @@ class XtreamApiClient(
     private fun executeGet(url: String, userAgent: String): String {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", userAgent.ifBlank { "EDEN-IPTV/1.0" })
+            .header("User-Agent", userAgent.ifBlank { "VLC/3.0.20 LibVLC/3.0.20" })
             .header("Accept", "application/json, */*")
             .get()
             .build()

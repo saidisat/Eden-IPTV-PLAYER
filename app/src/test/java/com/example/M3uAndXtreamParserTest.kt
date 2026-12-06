@@ -74,4 +74,66 @@ class M3uAndXtreamParserTest {
             client.buildLiveStreamUrl(XtreamApiClient.INTEGRATED_PORTAL_URL, "demo", "pass123", "42", "m3u8")
         )
     }
+
+    @Test
+    fun liveTvCandidateUrls_buildsTsHlsAndExtensionlessFallbacks() {
+        val urlsTsPreferred = com.example.player.EdenPlayerManager.buildLiveCandidateUrls(
+            "http://rv.saidisat.com/live/alice/pass/1001.m3u8",
+            "ts"
+        )
+        assertEquals(
+            listOf(
+                "http://rv.saidisat.com/live/alice/pass/1001.ts",
+                "http://rv.saidisat.com/live/alice/pass/1001.m3u8",
+                "http://rv.saidisat.com/live/alice/pass/1001"
+            ),
+            urlsTsPreferred
+        )
+
+        val urlsHlsPreferred = com.example.player.EdenPlayerManager.buildLiveCandidateUrls(
+            "http://rv.saidisat.com/live/alice/pass/1001.ts",
+            "m3u8"
+        )
+        assertEquals(
+            listOf(
+                "http://rv.saidisat.com/live/alice/pass/1001.m3u8",
+                "http://rv.saidisat.com/live/alice/pass/1001.ts",
+                "http://rv.saidisat.com/live/alice/pass/1001"
+            ),
+            urlsHlsPreferred
+        )
+    }
+
+    @Test
+    fun onlineSubtitleRepository_parsesSeriesTitleAndSubtitlesJson() {
+        val parsedSeries = com.example.data.remote.OnlineSubtitleRepository.parseMediaTitleAndEpisode(
+            "FR | Breaking Bad · S2E5 Breakage"
+        )
+        assertEquals("Breaking Bad", parsedSeries.cleanTitle)
+        assertEquals(2, parsedSeries.season)
+        assertEquals(5, parsedSeries.episode)
+
+        val parsedMovie = com.example.data.remote.OnlineSubtitleRepository.parseMediaTitleAndEpisode(
+            "[4K] Inception (2010) MULTI"
+        )
+        assertEquals("Inception", parsedMovie.cleanTitle)
+        assertEquals(null, parsedMovie.season)
+        assertEquals(null, parsedMovie.episode)
+
+        val imdbSample = """{"d":[{"id":"tt1375666","l":"Inception","qid":"movie"},{"id":"tt0903747","l":"Breaking Bad","qid":"tvSeries"}]}"""
+        val matches = com.example.data.remote.OnlineSubtitleRepository.parseImdbSuggestionJson(imdbSample)
+        assertEquals(2, matches.size)
+        assertEquals("tt1375666", matches[0].imdbId)
+        assertEquals(false, matches[0].isSeries)
+        assertEquals("tt0903747", matches[1].imdbId)
+        assertEquals(true, matches[1].isSeries)
+
+        val subSample = """{"subtitles":[{"id":"1","url":"https://subs.example.com/1.srt","lang":"fre","format":"srt","filename":"Inception.FR.srt"},{"id":"2","url":"https://subs.example.com/2.vtt","lang":"eng","format":"vtt","filename":"Inception.EN.vtt"}]}"""
+        val subs = com.example.data.remote.OnlineSubtitleRepository.parseOpenSubtitlesJson(subSample)
+        assertEquals(2, subs.size)
+        assertEquals("Français", subs[0].languageName)
+        assertEquals("vtt", subs[1].format)
+        assertEquals(true, com.example.data.remote.OnlineSubtitleRepository.matchesLanguageFilter("fre", "fre"))
+        assertEquals(false, com.example.data.remote.OnlineSubtitleRepository.matchesLanguageFilter("eng", "fre"))
+    }
 }

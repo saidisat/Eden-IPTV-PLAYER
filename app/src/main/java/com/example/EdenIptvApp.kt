@@ -4,6 +4,7 @@ import android.app.Application
 import com.example.data.local.EdenDatabase
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.M3uPlusParser
+import com.example.data.remote.OnlineSubtitleRepository
 import com.example.data.remote.XmltvParser
 import com.example.data.remote.XtreamApiClient
 import com.example.data.repository.IptvRepository
@@ -26,6 +27,7 @@ class AppContainer(application: Application) {
     val xtreamApiClient: XtreamApiClient = XtreamApiClient(okHttpClient)
     val m3uPlusParser: M3uPlusParser = M3uPlusParser()
     val xmltvParser: XmltvParser = XmltvParser()
+    val onlineSubtitleRepository: OnlineSubtitleRepository = OnlineSubtitleRepository(application, okHttpClient)
 
     val repository: IptvRepository = IptvRepository(
         context = application,

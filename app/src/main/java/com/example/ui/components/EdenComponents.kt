@@ -41,11 +41,19 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.StarBorder
+import com.example.data.local.AppThemeColor
+import com.example.data.local.PlayerEngine
+import com.example.data.local.UserSettings
+import com.example.ui.theme.EdenBlueBright
+import com.example.ui.theme.EdenCrimsonBright
+import com.example.ui.theme.EdenGreenBright
+import com.example.ui.theme.LocalEdenAccent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -565,6 +573,7 @@ private fun PosterFallback(name: String, mediaType: MediaType) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EmptyPlaylistOnboarding(
     syncProgress: SyncProgress,
@@ -573,12 +582,17 @@ fun EmptyPlaylistOnboarding(
     onLogin: (username: String, password: String) -> Unit,
     playlists: List<PlaylistEntity> = emptyList(),
     onActivatePlaylist: (Long) -> Unit = {},
+    settings: UserSettings = UserSettings(),
+    onSelectThemeColor: (AppThemeColor) -> Unit = {},
+    onSelectPlayerEngine: (PlayerEngine) -> Unit = {},
+    onToggleDarkTheme: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
+    var showQuickSettings by remember { mutableStateOf(false) }
 
     val displayedError = localError ?: errorMessage
 
@@ -592,13 +606,14 @@ fun EmptyPlaylistOnboarding(
         }
     }
 
-    val portalBgBrush = remember {
+    val accent = LocalEdenAccent.current
+    val portalBgBrush = remember(accent) {
         Brush.linearGradient(
             colors = listOf(
-                Color(0xFF0D0C24),
-                Color(0xFF1F1326),
-                Color(0xFF2E1718),
-                Color(0xFF0C0B1B)
+                Color(0xFF0A0B14),
+                accent.deep.copy(alpha = 0.35f),
+                Color(0xFF141724),
+                Color(0xFF090A12)
             )
         )
     }
@@ -629,7 +644,7 @@ fun EmptyPlaylistOnboarding(
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                            PlaylistPortalHeader()
+                            PlaylistPortalHeader(onOpenSettings = { showQuickSettings = true })
                             PlaylistTilesSection(
                                 playlists = playlists,
                                 onActivatePlaylist = onActivatePlaylist,
@@ -686,7 +701,7 @@ fun EmptyPlaylistOnboarding(
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    PlaylistPortalHeader()
+                    PlaylistPortalHeader(onOpenSettings = { showQuickSettings = true })
 
                     if (playlists.isNotEmpty()) {
                         PlaylistTilesSection(
@@ -724,49 +739,136 @@ fun EmptyPlaylistOnboarding(
             }
         }
     }
+
+    if (showQuickSettings) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showQuickSettings = false },
+            title = { Text("Theme & Player Settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Theme Color", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppThemeColor.entries.forEach { colorOpt ->
+                            val dotColor = when (colorOpt) {
+                                AppThemeColor.RED -> EdenCrimsonBright
+                                AppThemeColor.BLUE -> EdenBlueBright
+                                AppThemeColor.GREEN -> EdenGreenBright
+                            }
+                            FilterChip(
+                                selected = settings.themeColor == colorOpt,
+                                onClick = { onSelectThemeColor(colorOpt) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                },
+                                label = { Text(colorOpt.label) }
+                            )
+                        }
+                    }
+
+                    Text("Player Engine", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerEngine.entries.forEach { engine ->
+                            FilterChip(
+                                selected = settings.playerEngine == engine,
+                                onClick = { onSelectPlayerEngine(engine) },
+                                label = { Text(engine.label) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Dark Cinema Mode", style = MaterialTheme.typography.titleSmall)
+                        androidx.compose.material3.Switch(
+                            checked = settings.darkTheme,
+                            onCheckedChange = onToggleDarkTheme
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showQuickSettings = false }) {
+                    Text("Done")
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun PlaylistPortalHeader() {
+private fun PlaylistPortalHeader(onOpenSettings: () -> Unit) {
+    val accent = LocalEdenAccent.current
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFFFF3344), Color(0xFFA00814))
-                    )
-                ),
-            contentAlignment = Alignment.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.PlayArrow,
-                contentDescription = "MAX IPTV",
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent.bright, accent.deep)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = "MAX IPTV",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Text(
+                text = "MAX",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White
+            )
+            VerticalDivider(
+                modifier = Modifier.height(22.dp),
+                thickness = 1.5.dp,
+                color = Color.White.copy(alpha = 0.7f)
+            )
+            Text(
+                text = "Playlist",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Normal,
+                color = Color.White.copy(alpha = 0.92f)
             )
         }
-        Text(
-            text = "MAX",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White
-        )
-        VerticalDivider(
-            modifier = Modifier.height(22.dp),
-            thickness = 1.5.dp,
-            color = Color.White.copy(alpha = 0.7f)
-        )
-        Text(
-            text = "Playlist",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Normal,
-            color = Color.White.copy(alpha = 0.92f)
-        )
+
+        Surface(
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+            modifier = Modifier.testTag("onboarding_settings_btn")
+        ) {
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Theme & Player Settings",
+                    tint = Color.White
+                )
+            }
+        }
     }
 }
 

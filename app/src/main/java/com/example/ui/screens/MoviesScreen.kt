@@ -19,6 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Settings
+import com.example.data.local.AppThemeColor
+import com.example.data.local.PlayerEngine
+import com.example.data.local.UserSettings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -63,6 +67,11 @@ fun MoviesScreen(
     onSelectCategory: (String) -> Unit,
     onMovieClick: (ChannelEntity) -> Unit,
     onToggleFavorite: (ChannelEntity) -> Unit,
+    settings: UserSettings = UserSettings(),
+    onSelectThemeColor: (AppThemeColor) -> Unit = {},
+    onSelectPlayerEngine: (PlayerEngine) -> Unit = {},
+    onToggleDarkTheme: (Boolean) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (activePlaylist == null) {
@@ -73,6 +82,10 @@ fun MoviesScreen(
             onLogin = onLogin,
             playlists = playlists,
             onActivatePlaylist = onActivatePlaylist,
+            settings = settings,
+            onSelectThemeColor = onSelectThemeColor,
+            onSelectPlayerEngine = onSelectPlayerEngine,
+            onToggleDarkTheme = onToggleDarkTheme,
             modifier = modifier
         )
         return
@@ -100,32 +113,44 @@ fun MoviesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Box {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton(
+                        onClick = { sortMenuExpanded = true },
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = "Sort Movies",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Default Order") },
+                            onClick = { sortMenuExpanded = false; onSortChange("DEFAULT") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Recently Added") },
+                            onClick = { sortMenuExpanded = false; onSortChange("RECENT") }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Alphabetical (A–Z)") },
+                            onClick = { sortMenuExpanded = false; onSortChange("NAME") }
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = { sortMenuExpanded = true },
+                    onClick = onOpenSettings,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = "Sort Movies",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                DropdownMenu(
-                    expanded = sortMenuExpanded,
-                    onDismissRequest = { sortMenuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Default Order") },
-                        onClick = { sortMenuExpanded = false; onSortChange("DEFAULT") }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Recently Added") },
-                        onClick = { sortMenuExpanded = false; onSortChange("RECENT") }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Alphabetical (A–Z)") },
-                        onClick = { sortMenuExpanded = false; onSortChange("NAME") }
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

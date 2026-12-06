@@ -91,13 +91,17 @@ class MainActivity : ComponentActivity() {
                 factory = PlayerViewModel.Factory(
                     appContainer.repository,
                     appContainer.preferencesManager,
+                    appContainer.onlineSubtitleRepository,
                     appContainer.playerManager
                 )
             )
 
             val settings by mainViewModel.settings.collectAsStateWithLifecycle()
 
-            EdenIptvTheme(darkTheme = settings.darkTheme) {
+            EdenIptvTheme(
+                darkTheme = settings.darkTheme,
+                themeColor = settings.themeColor
+            ) {
                 EdenAppRoot(
                     mainViewModel = mainViewModel,
                     detailViewModel = detailViewModel,
@@ -292,6 +296,8 @@ private fun EdenAppRoot(
                             },
                             onRefreshPlaylist = { mainViewModel.refreshPlaylist(it) },
                             onToggleDarkTheme = mainViewModel::setDarkTheme,
+                            onSelectThemeColor = mainViewModel::setThemeColor,
+                            onSelectPlayerEngine = mainViewModel::setPlayerEngine,
                             onSelectXtreamFormat = mainViewModel::setPreferredXtreamOutput,
                             onSelectBufferPreset = mainViewModel::setBufferPreset,
                             onChannelClick = launchChannel
@@ -319,7 +325,12 @@ private fun EdenAppRoot(
                             onSelectCategory = { mainViewModel.updateLiveCategory(it, false) },
                             onChannelClick = launchChannel,
                             onToggleFavorite = mainViewModel::toggleFavorite,
-                            onSyncEpg = mainViewModel::syncXmltvEpg
+                            onSyncEpg = mainViewModel::syncXmltvEpg,
+                            settings = settings,
+                            onSelectThemeColor = mainViewModel::setThemeColor,
+                            onSelectPlayerEngine = mainViewModel::setPlayerEngine,
+                            onToggleDarkTheme = mainViewModel::setDarkTheme,
+                            onOpenSettings = { openTab(EdenRoute.Playlists) }
                         )
                     }
 
@@ -343,7 +354,12 @@ private fun EdenAppRoot(
                             onSelectFavorites = { mainViewModel.updateVodCategory("", true) },
                             onSelectCategory = { mainViewModel.updateVodCategory(it, false) },
                             onMovieClick = launchChannel,
-                            onToggleFavorite = mainViewModel::toggleFavorite
+                            onToggleFavorite = mainViewModel::toggleFavorite,
+                            settings = settings,
+                            onSelectThemeColor = mainViewModel::setThemeColor,
+                            onSelectPlayerEngine = mainViewModel::setPlayerEngine,
+                            onToggleDarkTheme = mainViewModel::setDarkTheme,
+                            onOpenSettings = { openTab(EdenRoute.Playlists) }
                         )
                     }
 
@@ -367,7 +383,12 @@ private fun EdenAppRoot(
                             onSelectFavorites = { mainViewModel.updateSeriesCategory("", true) },
                             onSelectCategory = { mainViewModel.updateSeriesCategory(it, false) },
                             onSeriesClick = launchChannel,
-                            onToggleFavorite = mainViewModel::toggleFavorite
+                            onToggleFavorite = mainViewModel::toggleFavorite,
+                            settings = settings,
+                            onSelectThemeColor = mainViewModel::setThemeColor,
+                            onSelectPlayerEngine = mainViewModel::setPlayerEngine,
+                            onToggleDarkTheme = mainViewModel::setDarkTheme,
+                            onOpenSettings = { openTab(EdenRoute.Playlists) }
                         )
                     }
 
@@ -382,6 +403,8 @@ private fun EdenAppRoot(
                             onDeletePlaylist = mainViewModel::deletePlaylist,
                             onOpenAddAccount = { mainViewModel.clearDialogError(); showAddXtreamDialog = true },
                             onToggleDarkTheme = mainViewModel::setDarkTheme,
+                            onSelectThemeColor = mainViewModel::setThemeColor,
+                            onSelectPlayerEngine = mainViewModel::setPlayerEngine,
                             onSelectXtreamFormat = mainViewModel::setPreferredXtreamOutput,
                             onSelectBufferPreset = mainViewModel::setBufferPreset,
                             onUpdateUserAgent = mainViewModel::setDefaultUserAgent

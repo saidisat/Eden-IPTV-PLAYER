@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,6 +17,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,22 +31,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Subtitles
@@ -51,11 +60,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -67,6 +80,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,8 +91,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -90,14 +107,18 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.data.local.MediaType
+import com.example.data.local.PlayerEngine
+import com.example.data.remote.OnlineSubtitleRepository
 import com.example.ui.components.ChannelLogoBox
 import com.example.ui.components.EdenSearchBar
 import com.example.ui.components.formatShortTime
 import com.example.ui.navigation.EdenRoute
+import com.example.ui.viewmodel.OnlineSubtitleUiState
 import com.example.ui.viewmodel.PlayerViewModel
 import kotlinx.coroutines.delay
+import org.videolan.libvlc.util.VLCVideoLayout
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
@@ -113,11 +134,13 @@ fun PlayerScreen(
     val mediaMeta by playerViewModel.mediaMeta.collectAsStateWithLifecycle()
     val epgPrograms by playerViewModel.channelEpg.collectAsStateWithLifecycle()
     val liveChannels by playerViewModel.liveChannels.collectAsStateWithLifecycle()
+    val subtitleUiState by playerViewModel.subtitleUiState.collectAsStateWithLifecycle()
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
     var isLandscape by remember { mutableStateOf(false) }
     var showTracksDialog by remember { mutableStateOf(false) }
+    var showOnlineSubtitleDialog by remember { mutableStateOf(false) }
     var showChannelDrawer by remember { mutableStateOf(false) }
     var channelDrawerQuery by remember { mutableStateOf("") }
 
@@ -202,26 +225,43 @@ fun PlayerScreen(
                 )
             }
     ) {
-        if (exoPlayer != null) {
-            AndroidView(
-                factory = { ctx ->
-                    (LayoutInflater.from(ctx).inflate(R.layout.view_eden_player, null, false) as PlayerView).apply {
-                        useController = false
-                        keepScreenOn = true
-                        player = exoPlayer
-                    }
-                },
-                update = { playerView ->
-                    if (playerView.player !== exoPlayer) {
-                        playerView.player = exoPlayer
-                    }
-                    playerView.resizeMode = playbackState.resizeMode.media3Mode
-                },
-                onRelease = { playerView ->
-                    playerView.player = null
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+        key(playbackState.activeEngine) {
+            if (playbackState.activeEngine == PlayerEngine.VLC) {
+                AndroidView(
+                    factory = { ctx ->
+                        VLCVideoLayout(ctx).also { layout ->
+                            playerViewModel.attachVlcLayout(layout)
+                        }
+                    },
+                    update = { layout ->
+                        playerViewModel.attachVlcLayout(layout)
+                    },
+                    onRelease = { layout ->
+                        playerViewModel.detachVlcLayout(layout)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (exoPlayer != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        (LayoutInflater.from(ctx).inflate(R.layout.view_eden_player, null, false) as PlayerView).apply {
+                            useController = false
+                            keepScreenOn = true
+                            player = exoPlayer
+                        }
+                    },
+                    update = { playerView ->
+                        if (playerView.player !== exoPlayer) {
+                            playerView.player = exoPlayer
+                        }
+                        playerView.resizeMode = playbackState.resizeMode.media3Mode
+                    },
+                    onRelease = { playerView ->
+                        playerView.player = null
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         // Buffering indicator
@@ -234,11 +274,12 @@ fun PlayerScreen(
             )
         }
 
-        // Error overlay
+        // Error overlay with instant Retry + VLC Intégré / ExoPlayer fallback switch
         if (playbackState.errorMessage != null) {
             Surface(
-                color = Color.Black.copy(alpha = 0.85f),
+                color = Color.Black.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
@@ -259,9 +300,23 @@ fun PlayerScreen(
                         color = Color.White.copy(alpha = 0.78f)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         TextButton(onClick = onBack) {
                             Text("Close", color = Color.White)
+                        }
+                        val alternateEngine = if (playbackState.activeEngine == PlayerEngine.EXOPLAYER) {
+                            PlayerEngine.VLC
+                        } else {
+                            PlayerEngine.EXOPLAYER
+                        }
+                        OutlinedButton(
+                            onClick = { playerViewModel.switchPlayerEngine(alternateEngine) },
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f))
+                        ) {
+                            Text("Try ${alternateEngine.label}", color = Color.White)
                         }
                         Button(onClick = { playerViewModel.retry() }) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
@@ -342,7 +397,8 @@ fun PlayerScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (playbackState.videoHeight > 0) {
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -370,12 +426,48 @@ fun PlayerScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        } else if (!playbackState.activeSubtitleLabel.isNullOrBlank()) {
+                            Text(
+                                text = "CC: ${playbackState.activeSubtitleLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                    }
+
+                    // Player Engine Toggle Pill (ExoPlayer <-> VLC Intégré)
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                val nextEngine = if (playbackState.activeEngine == PlayerEngine.EXOPLAYER) {
+                                    PlayerEngine.VLC
+                                } else {
+                                    PlayerEngine.EXOPLAYER
+                                }
+                                playerViewModel.switchPlayerEngine(nextEngine)
+                            }
+                            .testTag("player_engine_toggle_btn")
+                    ) {
+                        Text(
+                            text = if (playbackState.activeEngine == PlayerEngine.VLC) "VLC" else "EXO",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
                     }
 
                     IconButton(
                         onClick = { showTracksDialog = true },
-                        modifier = Modifier.minimumInteractiveComponentSize()
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("player_subtitles_btn")
                     ) {
                         Icon(Icons.Default.Subtitles, contentDescription = "Audio & Subtitles", tint = Color.White)
                     }
@@ -501,20 +593,33 @@ fun PlayerScreen(
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = playbackState.resizeMode.label,
+                                    text = "${playbackState.activeEngine.label}  •  ${playbackState.resizeMode.label}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White.copy(alpha = 0.8f)
                                 )
                             }
                         } else {
                             Text(
-                                text = "${formatPlayerTime(playbackState.positionMs)} / ${formatPlayerTime(playbackState.durationMs)}  •  ${playbackState.resizeMode.label}",
+                                text = "${formatPlayerTime(playbackState.positionMs)} / ${formatPlayerTime(playbackState.durationMs)}  •  ${playbackState.activeEngine.label}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White
                             )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!mediaMeta.isLive) {
+                                TextButton(
+                                    onClick = {
+                                        playerViewModel.clearSubtitleFeedback()
+                                        showOnlineSubtitleDialog = true
+                                    },
+                                    modifier = Modifier.testTag("player_bottom_online_subs_btn")
+                                ) {
+                                    Icon(Icons.Default.Language, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Subtitles", color = Color.White)
+                                }
+                            }
                             if (mediaMeta.isLive && liveChannels.isNotEmpty()) {
                                 TextButton(
                                     onClick = { showChannelDrawer = true },
@@ -562,13 +667,60 @@ fun PlayerScreen(
         }
     }
 
-    // Audio & Subtitle Track Selector Dialog
+    // Audio, Subtitles & Player Engine Dialog
     if (showTracksDialog) {
         AlertDialog(
             onDismissRequest = { showTracksDialog = false },
-            title = { Text("Audio & Subtitles") },
+            title = { Text("Audio, Subtitles & Engine") },
             text = {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        Text(
+                            "Player Engine",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlayerEngine.entries.forEach { engine ->
+                                FilterChip(
+                                    selected = playbackState.activeEngine == engine,
+                                    onClick = { playerViewModel.switchPlayerEngine(engine) },
+                                    label = { Text(engine.label) }
+                                )
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    }
+
+                    if (!mediaMeta.isLive) {
+                        item {
+                            Button(
+                                onClick = {
+                                    showTracksDialog = false
+                                    playerViewModel.clearSubtitleFeedback()
+                                    showOnlineSubtitleDialog = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("player_search_online_subs_btn")
+                            ) {
+                                Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Search Subtitles Online")
+                            }
+                            if (!playbackState.activeSubtitleLabel.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Active Online Subtitle: ${playbackState.activeSubtitleLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                    }
+
                     if (playbackState.audioTracks.isNotEmpty()) {
                         item {
                             Text(
@@ -589,13 +741,15 @@ fun PlayerScreen(
                                     selected = track.isSelected,
                                     onClick = { playerViewModel.selectTrack(track) }
                                 )
-                                Text("${track.label} (${track.language.ifBlank { "Default" }})")
+                                Text(
+                                    if (track.language.isNotBlank()) "${track.label} (${track.language})" else track.label
+                                )
                             }
                         }
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             "Subtitles",
                             style = MaterialTheme.typography.titleSmall,
@@ -628,14 +782,16 @@ fun PlayerScreen(
                                 selected = sub.isSelected,
                                 onClick = { playerViewModel.selectTrack(sub) }
                             )
-                            Text("${sub.label} (${sub.language.ifBlank { "Sub" }})")
+                            Text(
+                                if (sub.language.isNotBlank()) "${sub.label} (${sub.language})" else sub.label
+                            )
                         }
                     }
 
                     if (playbackState.audioTracks.isEmpty() && playbackState.subtitleTracks.isEmpty()) {
                         item {
                             Text(
-                                "No alternate audio or subtitle tracks detected for this stream.",
+                                "No embedded audio or subtitle tracks detected for this stream.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -646,6 +802,28 @@ fun PlayerScreen(
             confirmButton = {
                 TextButton(onClick = { showTracksDialog = false }) { Text("Done") }
             }
+        )
+    }
+
+    // Online Subtitle Search & Integration Dialog for Movies & Series
+    if (showOnlineSubtitleDialog) {
+        OnlineSubtitlesDialog(
+            rawTitle = mediaMeta.title.ifBlank { route.title },
+            uiState = subtitleUiState,
+            onSearch = { query, season, episode, lang ->
+                playerViewModel.searchOnlineSubtitles(query, season, episode, lang)
+            },
+            onSelectSubtitle = { item ->
+                playerViewModel.applyOnlineSubtitle(item) {
+                    showOnlineSubtitleDialog = false
+                }
+            },
+            onApplyDirectUrl = { url ->
+                playerViewModel.applyDirectSubtitleUrl(url) {
+                    showOnlineSubtitleDialog = false
+                }
+            },
+            onDismiss = { showOnlineSubtitleDialog = false }
         )
     }
 
@@ -730,6 +908,245 @@ fun PlayerScreen(
             }
         }
     }
+}
+
+@Composable
+private fun OnlineSubtitlesDialog(
+    rawTitle: String,
+    uiState: OnlineSubtitleUiState,
+    onSearch: (query: String, season: Int?, episode: Int?, langFilter: String) -> Unit,
+    onSelectSubtitle: (com.example.data.remote.OnlineSubtitleItem) -> Unit,
+    onApplyDirectUrl: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val parsed = remember(rawTitle) { OnlineSubtitleRepository.parseMediaTitleAndEpisode(rawTitle) }
+    var query by remember(rawTitle) { mutableStateOf(parsed.cleanTitle) }
+    var seasonText by remember(rawTitle) { mutableStateOf(parsed.season?.toString() ?: "") }
+    var episodeText by remember(rawTitle) { mutableStateOf(parsed.episode?.toString() ?: "") }
+    var selectedLang by remember { mutableStateOf("ALL") }
+    var showDirectUrl by remember { mutableStateOf(false) }
+    var directUrl by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
+
+    val runSearch: () -> Unit = {
+        focusManager.clearFocus()
+        onSearch(
+            query.trim(),
+            seasonText.trim().toIntOrNull(),
+            episodeText.trim().toIntOrNull(),
+            selectedLang
+        )
+    }
+
+    LaunchedEffect(rawTitle) {
+        if (parsed.cleanTitle.isNotBlank()) {
+            onSearch(parsed.cleanTitle, parsed.season, parsed.episode, selectedLang)
+        }
+    }
+
+    val langOptions = remember {
+        listOf(
+            "ALL" to "All",
+            "fre" to "Français",
+            "eng" to "English",
+            "ara" to "العربية",
+            "spa" to "Español",
+            "ger" to "Deutsch",
+            "ita" to "Italiano"
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!uiState.isDownloading) onDismiss() },
+        title = { Text("Search Internet Subtitles") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Movie or Series Title") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("subtitle_search_title_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = seasonText,
+                        onValueChange = { seasonText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Season") },
+                        placeholder = { Text("Opt.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = episodeText,
+                        onValueChange = { episodeText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Episode") },
+                        placeholder = { Text("Opt.") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = runSearch,
+                        enabled = !uiState.isSearching && !uiState.isDownloading && query.isNotBlank(),
+                        modifier = Modifier
+                            .height(52.dp)
+                            .testTag("subtitle_search_go_btn")
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = "Search")
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(langOptions) { (code, label) ->
+                        FilterChip(
+                            selected = selectedLang == code,
+                            onClick = {
+                                selectedLang = code
+                                if (query.isNotBlank()) {
+                                    onSearch(
+                                        query.trim(),
+                                        seasonText.trim().toIntOrNull(),
+                                        episodeText.trim().toIntOrNull(),
+                                        code
+                                    )
+                                }
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                if (uiState.isSearching || uiState.isDownloading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text(
+                            text = uiState.statusMessage ?: if (uiState.isSearching) "Searching online subtitles..." else "Downloading subtitle...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                if (!uiState.errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = uiState.errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (uiState.results.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(uiState.results, key = { it.id + "_" + it.url }) { item ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !uiState.isDownloading) {
+                                        onSelectSubtitle(item)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = item.format.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.languageName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = item.fileName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = "Load Subtitle",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showDirectUrl) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = directUrl,
+                            onValueChange = { directUrl = it },
+                            label = { Text("Direct .SRT / .VTT URL") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { onApplyDirectUrl(directUrl) },
+                            enabled = !uiState.isDownloading && directUrl.isNotBlank()
+                        ) {
+                            Text("Load")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = !uiState.isDownloading) {
+                Text("Close")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { showDirectUrl = !showDirectUrl }) {
+                Text(if (showDirectUrl) "Hide URL" else "Paste URL")
+            }
+        }
+    )
 }
 
 private fun formatPlayerTime(ms: Long): String {

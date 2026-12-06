@@ -4,11 +4,13 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.AppThemeColor
 import com.example.data.local.BufferPreset
 import com.example.data.local.CategoryEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.EpgProgramEntity
 import com.example.data.local.MediaType
+import com.example.data.local.PlayerEngine
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PreferencesManager
 import com.example.data.local.UserSettings
@@ -377,6 +379,14 @@ class MainViewModel(
 
     fun setDarkTheme(enabled: Boolean) {
         viewModelScope.launch { preferencesManager.setDarkTheme(enabled) }
+    }
+
+    fun setThemeColor(color: AppThemeColor) {
+        viewModelScope.launch { preferencesManager.setThemeColor(color) }
+    }
+
+    fun setPlayerEngine(engine: PlayerEngine) {
+        viewModelScope.launch { preferencesManager.setPlayerEngine(engine) }
     }
 
     fun setPreferredXtreamOutput(format: String) {

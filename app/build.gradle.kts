@@ -123,6 +123,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)
+  implementation(libs.libvlc.all)
   implementation(libs.logging.interceptor)
   implementation(libs.media3.common)
   implementation(libs.media3.datasource.okhttp)

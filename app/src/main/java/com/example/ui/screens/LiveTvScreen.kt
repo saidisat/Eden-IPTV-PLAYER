@@ -19,6 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
+import com.example.data.local.AppThemeColor
+import com.example.data.local.PlayerEngine
+import com.example.data.local.UserSettings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +64,11 @@ fun LiveTvScreen(
     onChannelClick: (ChannelEntity) -> Unit,
     onToggleFavorite: (ChannelEntity) -> Unit,
     onSyncEpg: (Long) -> Unit,
+    settings: UserSettings = UserSettings(),
+    onSelectThemeColor: (AppThemeColor) -> Unit = {},
+    onSelectPlayerEngine: (PlayerEngine) -> Unit = {},
+    onToggleDarkTheme: (Boolean) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (activePlaylist == null) {
@@ -70,6 +79,10 @@ fun LiveTvScreen(
             onLogin = onLogin,
             playlists = playlists,
             onActivatePlaylist = onActivatePlaylist,
+            settings = settings,
+            onSelectThemeColor = onSelectThemeColor,
+            onSelectPlayerEngine = onSelectPlayerEngine,
+            onToggleDarkTheme = onToggleDarkTheme,
             modifier = modifier
         )
         return
@@ -95,17 +108,31 @@ fun LiveTvScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (activePlaylist.epgUrl.isNotBlank()) {
+            Row {
+                if (activePlaylist.epgUrl.isNotBlank()) {
+                    IconButton(
+                        onClick = { onSyncEpg(activePlaylist.id) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("live_sync_epg_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = "Update TV Guide (XMLTV EPG)",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 IconButton(
-                    onClick = { onSyncEpg(activePlaylist.id) },
+                    onClick = onOpenSettings,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .testTag("live_sync_epg_btn")
+                        .testTag("live_settings_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = "Update TV Guide (XMLTV EPG)",
-                        tint = MaterialTheme.colorScheme.primary
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

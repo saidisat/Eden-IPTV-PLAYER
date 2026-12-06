@@ -278,7 +278,8 @@ class IptvRepository(
         playlist: PlaylistEntity,
         onProgress: (SyncProgress) -> Unit
     ): PlaylistEntity {
-        val ua = playlist.userAgent.ifBlank { "EDEN-IPTV/1.0" }
+        val ua = playlist.userAgent.takeIf { it.isNotBlank() && !it.startsWith("EDEN-IPTV", ignoreCase = true) }
+            ?: com.example.data.local.DEFAULT_STREAM_USER_AGENT
         onProgress(SyncProgress(true, "Refreshing Xtream account info...", 0.15f))
         val auth = xtreamApiClient.authenticate(
             playlist.serverUrl,
@@ -451,7 +452,11 @@ class IptvRepository(
         onProgress(SyncProgress(true, "Downloading M3U Plus playlist...", 0.25f))
         val request = Request.Builder()
             .url(playlist.m3uUrl)
-            .header("User-Agent", playlist.userAgent.ifBlank { "EDEN-IPTV/1.0" })
+            .header(
+                "User-Agent",
+                playlist.userAgent.takeIf { it.isNotBlank() && !it.startsWith("EDEN-IPTV", ignoreCase = true) }
+                    ?: com.example.data.local.DEFAULT_STREAM_USER_AGENT
+            )
             .get()
             .build()
         val parsed: ParsedM3uPlaylist = okHttpClient.newCall(request).execute().use { response ->
@@ -550,7 +555,11 @@ class IptvRepository(
 
             val request = Request.Builder()
                 .url(epgUrl)
-                .header("User-Agent", playlist.userAgent.ifBlank { "EDEN-IPTV/1.0" })
+                .header(
+                    "User-Agent",
+                    playlist.userAgent.takeIf { it.isNotBlank() && !it.startsWith("EDEN-IPTV", ignoreCase = true) }
+                        ?: com.example.data.local.DEFAULT_STREAM_USER_AGENT
+                )
                 .get()
                 .build()
 

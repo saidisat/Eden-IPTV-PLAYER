@@ -75,17 +75,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.data.local.UserSettings
+import com.example.data.local.AppThemeColor
 import com.example.data.local.BufferPreset
 import com.example.data.local.ChannelEntity
+import com.example.data.local.PlayerEngine
 import com.example.data.local.PlaylistEntity
+import com.example.data.local.UserSettings
 import com.example.data.repository.SyncProgress
 import com.example.ui.components.ChannelLogoBox
 import com.example.ui.components.EmptyPlaylistOnboarding
 import com.example.ui.components.SyncProgressBanner
-import com.example.ui.theme.EdenCrimson
+import com.example.ui.theme.EdenBlueBright
 import com.example.ui.theme.EdenCrimsonBright
-import com.example.ui.theme.EdenCrimsonDeep
+import com.example.ui.theme.EdenGreenBright
+import com.example.ui.theme.LocalEdenAccent
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -112,6 +115,8 @@ fun HomeScreen(
     onOpenAddAccountDialog: () -> Unit,
     onRefreshPlaylist: (Long) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeColor: (AppThemeColor) -> Unit,
+    onSelectPlayerEngine: (PlayerEngine) -> Unit,
     onSelectXtreamFormat: (String) -> Unit,
     onSelectBufferPreset: (BufferPreset) -> Unit,
     onChannelClick: (ChannelEntity) -> Unit,
@@ -125,6 +130,10 @@ fun HomeScreen(
             onLogin = onLogin,
             playlists = playlists,
             onActivatePlaylist = onActivatePlaylist,
+            settings = settings,
+            onSelectThemeColor = onSelectThemeColor,
+            onSelectPlayerEngine = onSelectPlayerEngine,
+            onToggleDarkTheme = onToggleDarkTheme,
             modifier = modifier
         )
         return
@@ -152,19 +161,21 @@ fun HomeScreen(
         )
     }
 
+    val accent = LocalEdenAccent.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(tvBackdropBrush)
     ) {
-        // Subtle cinema top-center radial glow
+        // Subtle cinema top-center radial glow matching selected Red/Blue/Green theme
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            EdenCrimson.copy(alpha = 0.14f),
+                            accent.primary.copy(alpha = 0.16f),
                             Color.Transparent
                         ),
                         radius = 950f
@@ -178,13 +189,14 @@ fun HomeScreen(
                 .imePadding(),
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
-            // 1. IBO-style Top Bar (Brand + Date/Time Card + Expiry + Refresh/Search Orbs)
+            // 1. Top Bar (Brand + Date/Time Card + Expiry + Refresh/Search/Settings Orbs)
             item {
                 IboTopBar(
                     nowMs = nowMs,
                     activePlaylist = activePlaylist,
                     onRefreshClick = { onRefreshPlaylist(activePlaylist.id) },
-                    onSearchClick = onNavigateToLive
+                    onSearchClick = onNavigateToLive,
+                    onSettingsClick = { showThemeModal = true }
                 )
             }
 
@@ -318,8 +330,14 @@ fun HomeScreen(
             settings = settings,
             onDismiss = { showThemeModal = false },
             onToggleDarkTheme = onToggleDarkTheme,
+            onSelectThemeColor = onSelectThemeColor,
+            onSelectPlayerEngine = onSelectPlayerEngine,
             onSelectXtreamFormat = onSelectXtreamFormat,
-            onSelectBufferPreset = onSelectBufferPreset
+            onSelectBufferPreset = onSelectBufferPreset,
+            onOpenAllSettings = {
+                showThemeModal = false
+                onNavigateToPlaylists()
+            }
         )
     }
 }
@@ -329,8 +347,10 @@ private fun IboTopBar(
     nowMs: Long,
     activePlaylist: PlaylistEntity,
     onRefreshClick: () -> Unit,
-    onSearchClick: () -> Unit
+    onSearchClick: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
+    val accent = LocalEdenAccent.current
     val dateText = remember(nowMs) {
         SimpleDateFormat("EEE, dd MMM yyyy", Locale.getDefault()).format(Date(nowMs))
     }
@@ -364,7 +384,7 @@ private fun IboTopBar(
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(
-                            Brush.linearGradient(listOf(EdenCrimsonBright, EdenCrimsonDeep))
+                            Brush.linearGradient(listOf(accent.bright, accent.deep))
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -385,14 +405,14 @@ private fun IboTopBar(
                     Text(
                         text = activePlaylist.username.ifBlank { activePlaylist.name },
                         style = MaterialTheme.typography.labelSmall,
-                        color = EdenCrimsonBright,
+                        color = accent.bright,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            // Right Circular Glossy Refresh & Search Orbs
+            // Right Circular Glossy Refresh, Search & Settings Orbs
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TopBarGlossyIconButton(
                     icon = Icons.Default.Refresh,
@@ -405,6 +425,12 @@ private fun IboTopBar(
                     contentDescription = "Search Channels",
                     onClick = onSearchClick,
                     testTag = "home_search_btn"
+                )
+                TopBarGlossyIconButton(
+                    icon = Icons.Default.Settings,
+                    contentDescription = "Theme & Player Settings",
+                    onClick = onSettingsClick,
+                    testTag = "home_top_settings_btn"
                 )
             }
         }
@@ -443,14 +469,14 @@ private fun IboTopBar(
                         )
                     }
                     Surface(
-                        color = EdenCrimson.copy(alpha = 0.2f),
+                        color = accent.primary.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = "ONLINE",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = EdenCrimsonBright,
+                            color = accent.bright,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -659,12 +685,13 @@ private fun IboMenuOrb(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val accent = LocalEdenAccent.current
     val sphereBrush = if (highlighted) {
         Brush.radialGradient(
             colors = listOf(
-                Color(0xFFFF4B56),
-                EdenCrimson,
-                Color(0xFF5A040C)
+                accent.bright,
+                accent.primary,
+                accent.deep
             )
         )
     } else {
@@ -677,7 +704,7 @@ private fun IboMenuOrb(
         )
     }
 
-    val ringColor = if (highlighted) EdenCrimsonBright.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.16f)
+    val ringColor = if (highlighted) accent.bright.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.16f)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -695,8 +722,8 @@ private fun IboMenuOrb(
                     .shadow(
                         elevation = if (highlighted) 14.dp else 8.dp,
                         shape = CircleShape,
-                        ambientColor = if (highlighted) EdenCrimson else Color.Black,
-                        spotColor = if (highlighted) EdenCrimson else Color.Black
+                        ambientColor = if (highlighted) accent.primary else Color.Black,
+                        spotColor = if (highlighted) accent.primary else Color.Black
                     )
                     .clip(CircleShape)
                     .background(sphereBrush)
@@ -713,7 +740,7 @@ private fun IboMenuOrb(
 
             if (count != null && count > 0) {
                 Surface(
-                    color = if (highlighted) Color(0xFF14161D) else EdenCrimson,
+                    color = if (highlighted) Color(0xFF14161D) else accent.primary,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
                 ) {
@@ -734,7 +761,7 @@ private fun IboMenuOrb(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-            color = if (highlighted) EdenCrimsonBright else Color.White.copy(alpha = 0.92f),
+            color = if (highlighted) accent.bright else Color.White.copy(alpha = 0.92f),
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -785,10 +812,11 @@ private fun IboBottomDock(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val accent = LocalEdenAccent.current
                 Text(
                     text = countLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = EdenCrimsonBright,
+                    color = accent.bright,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -859,12 +887,13 @@ private fun IboDockButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val accent = LocalEdenAccent.current
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.radialGradient(listOf(EdenCrimsonBright, EdenCrimsonDeep))
+                        Brush.radialGradient(listOf(accent.bright, accent.deep))
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -1084,19 +1113,60 @@ private fun ChangeServerDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChannelThemeDialog(
     settings: UserSettings,
     onDismiss: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeColor: (AppThemeColor) -> Unit,
+    onSelectPlayerEngine: (PlayerEngine) -> Unit,
     onSelectXtreamFormat: (String) -> Unit,
-    onSelectBufferPreset: (BufferPreset) -> Unit
+    onSelectBufferPreset: (BufferPreset) -> Unit,
+    onOpenAllSettings: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Channel Theme & Stream") },
+        title = { Text("Theme & Player Settings") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Theme Color (Red / Blue / Green)", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeColor.entries.forEach { colorOption ->
+                        val swatch = when (colorOption) {
+                            AppThemeColor.RED -> EdenCrimsonBright
+                            AppThemeColor.BLUE -> EdenBlueBright
+                            AppThemeColor.GREEN -> EdenGreenBright
+                        }
+                        FilterChip(
+                            selected = settings.themeColor == colorOption,
+                            onClick = { onSelectThemeColor(colorOption) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                )
+                            },
+                            label = { Text(colorOption.label) },
+                            modifier = Modifier.testTag("dialog_theme_${colorOption.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Text("Video Player Engine", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerEngine.entries.forEach { engine ->
+                        FilterChip(
+                            selected = settings.playerEngine == engine,
+                            onClick = { onSelectPlayerEngine(engine) },
+                            label = { Text(engine.label) },
+                            modifier = Modifier.testTag("dialog_engine_${engine.name.lowercase()}")
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1105,7 +1175,7 @@ private fun ChannelThemeDialog(
                     Column {
                         Text("Dark Cinema Mode", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            text = if (settings.darkTheme) "Obsidian & Crimson TV" else "Light Mode",
+                            text = if (settings.darkTheme) "Obsidian & ${settings.themeColor.label}" else "Light Mode",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1121,14 +1191,14 @@ private fun ChannelThemeDialog(
                 Text("Xtream Live Format", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = settings.preferredXtreamOutput == "m3u8",
-                        onClick = { onSelectXtreamFormat("m3u8") },
-                        label = { Text("HLS (.m3u8)") }
-                    )
-                    FilterChip(
                         selected = settings.preferredXtreamOutput == "ts",
                         onClick = { onSelectXtreamFormat("ts") },
                         label = { Text("MPEG-TS (.ts)") }
+                    )
+                    FilterChip(
+                        selected = settings.preferredXtreamOutput == "m3u8",
+                        onClick = { onSelectXtreamFormat("m3u8") },
+                        label = { Text("HLS (.m3u8)") }
                     )
                 }
 
@@ -1154,6 +1224,9 @@ private fun ChannelThemeDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Done") }
+        },
+        dismissButton = {
+            TextButton(onClick = onOpenAllSettings) { Text("More Settings") }
         }
     )
 }
@@ -1164,6 +1237,7 @@ private fun SectionHeader(
     actionLabel: String?,
     onAction: (() -> Unit)?
 ) {
+    val accent = LocalEdenAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1179,7 +1253,7 @@ private fun SectionHeader(
         )
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) {
-                Text(actionLabel, color = EdenCrimsonBright)
+                Text(actionLabel, color = accent.bright)
             }
         }
     }
