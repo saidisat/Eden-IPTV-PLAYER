@@ -1,0 +1,6 @@
+{
+  "name": "EDEN IPTV",
+  "description": "Modern IPTV player supporting Xtream-Codes API and M3U Plus playlists with Live TV, VOD Movies, Series, EPG program guide, and Media3 ExoPlayer playback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
