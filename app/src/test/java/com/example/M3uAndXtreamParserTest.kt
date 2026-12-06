@@ -64,4 +64,14 @@ class M3uAndXtreamParserTest {
             client.buildSeriesEpisodeUrl("tv.example.com:8080", "alice", "secret", "999", "mp4")
         )
     }
+
+    @Test
+    fun integratedPortalHost_buildsExpectedEndpoints() {
+        val client = XtreamApiClient(OkHttpClient())
+        assertEquals("http://rv.saidisat.com", client.normalizeServerUrl(XtreamApiClient.INTEGRATED_PORTAL_URL))
+        assertEquals(
+            "http://rv.saidisat.com/live/demo/pass123/42.m3u8",
+            client.buildLiveStreamUrl(XtreamApiClient.INTEGRATED_PORTAL_URL, "demo", "pass123", "42", "m3u8")
+        )
+    }
 }

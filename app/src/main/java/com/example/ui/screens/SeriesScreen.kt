@@ -52,11 +52,9 @@ fun SeriesScreen(
     seriesList: List<ChannelEntity>,
     filterState: MediaFilterState,
     syncProgress: SyncProgress,
-    defaultOutputFormat: String,
     dialogError: String?,
     onClearError: () -> Unit,
-    onConnectXtream: (name: String, serverUrl: String, username: String, password: String, format: String) -> Unit,
-    onConnectM3uUrl: (name: String, m3uUrl: String, epgUrl: String) -> Unit,
+    onLogin: (username: String, password: String) -> Unit,
     onActivatePlaylist: (Long) -> Unit,
     onSearchChange: (String) -> Unit,
     onSortChange: (String) -> Unit,
@@ -69,12 +67,10 @@ fun SeriesScreen(
 ) {
     if (activePlaylist == null) {
         EmptyPlaylistOnboarding(
-            defaultOutputFormat = defaultOutputFormat,
             syncProgress = syncProgress,
             errorMessage = dialogError,
             onClearError = onClearError,
-            onConnectXtream = onConnectXtream,
-            onConnectM3uUrl = onConnectM3uUrl,
+            onLogin = onLogin,
             playlists = playlists,
             onActivatePlaylist = onActivatePlaylist,
             modifier = modifier

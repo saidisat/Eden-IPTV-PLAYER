@@ -49,11 +49,9 @@ fun LiveTvScreen(
     filterState: MediaFilterState,
     epgByChannel: Map<String, List<EpgProgramEntity>>,
     syncProgress: SyncProgress,
-    defaultOutputFormat: String,
     dialogError: String?,
     onClearError: () -> Unit,
-    onConnectXtream: (name: String, serverUrl: String, username: String, password: String, format: String) -> Unit,
-    onConnectM3uUrl: (name: String, m3uUrl: String, epgUrl: String) -> Unit,
+    onLogin: (username: String, password: String) -> Unit,
     onActivatePlaylist: (Long) -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectAll: () -> Unit,
@@ -66,12 +64,10 @@ fun LiveTvScreen(
 ) {
     if (activePlaylist == null) {
         EmptyPlaylistOnboarding(
-            defaultOutputFormat = defaultOutputFormat,
             syncProgress = syncProgress,
             errorMessage = dialogError,
             onClearError = onClearError,
-            onConnectXtream = onConnectXtream,
-            onConnectM3uUrl = onConnectM3uUrl,
+            onLogin = onLogin,
             playlists = playlists,
             onActivatePlaylist = onActivatePlaylist,
             modifier = modifier

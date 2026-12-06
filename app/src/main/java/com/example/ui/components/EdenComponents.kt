@@ -34,9 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -62,14 +60,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,7 +90,6 @@ import com.example.data.local.ChannelEntity
 import com.example.data.local.EpgProgramEntity
 import com.example.data.local.MediaType
 import com.example.data.local.PlaylistEntity
-import com.example.data.local.PlaylistType
 import com.example.data.repository.SyncProgress
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -571,32 +565,32 @@ private fun PosterFallback(name: String, mediaType: MediaType) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EmptyPlaylistOnboarding(
-    defaultOutputFormat: String,
     syncProgress: SyncProgress,
     errorMessage: String?,
     onClearError: () -> Unit,
-    onConnectXtream: (name: String, serverUrl: String, username: String, password: String, format: String) -> Unit,
-    onConnectM3uUrl: (name: String, m3uUrl: String, epgUrl: String) -> Unit,
+    onLogin: (username: String, password: String) -> Unit,
     playlists: List<PlaylistEntity> = emptyList(),
     onActivatePlaylist: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var playlistName by remember { mutableStateOf("") }
-    var serverUrl by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var outputFormat by remember(defaultOutputFormat) { mutableStateOf(defaultOutputFormat) }
-
-    var m3uUrl by remember { mutableStateOf("") }
-    var epgUrl by remember { mutableStateOf("") }
     var localError by remember { mutableStateOf<String?>(null) }
 
     val displayedError = localError ?: errorMessage
+
+    val submitLogin: () -> Unit = {
+        if (username.isBlank() || password.isBlank()) {
+            localError = "Please enter Username and Password."
+        } else {
+            localError = null
+            onClearError()
+            onLogin(username.trim(), password.trim())
+        }
+    }
 
     val portalBgBrush = remember {
         Brush.linearGradient(
@@ -626,7 +620,7 @@ fun EmptyPlaylistOnboarding(
                         .padding(20.dp),
                     horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    // Left Pane: Header + Playlist Tiles + Disclaimer
+                    // Left Pane: Header + Saved Accounts + Disclaimer
                     Column(
                         modifier = Modifier
                             .weight(1.25f)
@@ -640,7 +634,6 @@ fun EmptyPlaylistOnboarding(
                                 playlists = playlists,
                                 onActivatePlaylist = onActivatePlaylist,
                                 onAddPlaylistClick = {
-                                    selectedTab = 0
                                     localError = null
                                     onClearError()
                                 }
@@ -655,7 +648,7 @@ fun EmptyPlaylistOnboarding(
                         color = Color.White.copy(alpha = 0.25f)
                     )
 
-                    // Right Pane: Direct Xtream (Host/User/Pass) & M3U URL Login Form
+                    // Right Pane: Username & Password Login Form
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -664,50 +657,15 @@ fun EmptyPlaylistOnboarding(
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         PortalLoginFormCard(
-                            selectedTab = selectedTab,
-                            onSelectTab = { tab -> selectedTab = tab; localError = null; onClearError() },
-                            playlistName = playlistName,
-                            onPlaylistNameChange = { playlistName = it },
-                            serverUrl = serverUrl,
-                            onServerUrlChange = { serverUrl = it; localError = null; onClearError() },
                             username = username,
                             onUsernameChange = { username = it; localError = null; onClearError() },
                             password = password,
                             onPasswordChange = { password = it; localError = null; onClearError() },
                             showPassword = showPassword,
                             onTogglePassword = { showPassword = !showPassword },
-                            outputFormat = outputFormat,
-                            onSelectFormat = { outputFormat = it },
-                            m3uUrl = m3uUrl,
-                            onM3uUrlChange = { m3uUrl = it; localError = null; onClearError() },
-                            epgUrl = epgUrl,
-                            onEpgUrlChange = { epgUrl = it },
                             syncProgress = syncProgress,
                             displayedError = displayedError,
-                            onSubmit = {
-                                when (selectedTab) {
-                                    0 -> {
-                                        if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
-                                            localError = "Please enter Host / Server URL, Username, and Password."
-                                        } else {
-                                            onConnectXtream(
-                                                playlistName.trim(),
-                                                serverUrl.trim(),
-                                                username.trim(),
-                                                password.trim(),
-                                                outputFormat
-                                            )
-                                        }
-                                    }
-                                    else -> {
-                                        if (m3uUrl.isBlank()) {
-                                            localError = "Please enter an M3U Plus URL."
-                                        } else {
-                                            onConnectM3uUrl(playlistName.trim(), m3uUrl.trim(), epgUrl.trim())
-                                        }
-                                    }
-                                }
-                            }
+                            onSubmit = submitLogin
                         )
 
                         Text(
@@ -730,63 +688,28 @@ fun EmptyPlaylistOnboarding(
                 ) {
                     PlaylistPortalHeader()
 
-                    PlaylistTilesSection(
-                        playlists = playlists,
-                        onActivatePlaylist = onActivatePlaylist,
-                        onAddPlaylistClick = {
-                            selectedTab = 0
-                            localError = null
-                            onClearError()
-                        }
-                    )
-
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
+                    if (playlists.isNotEmpty()) {
+                        PlaylistTilesSection(
+                            playlists = playlists,
+                            onActivatePlaylist = onActivatePlaylist,
+                            onAddPlaylistClick = {
+                                localError = null
+                                onClearError()
+                            }
+                        )
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
+                    }
 
                     PortalLoginFormCard(
-                        selectedTab = selectedTab,
-                        onSelectTab = { tab -> selectedTab = tab; localError = null; onClearError() },
-                        playlistName = playlistName,
-                        onPlaylistNameChange = { playlistName = it },
-                        serverUrl = serverUrl,
-                        onServerUrlChange = { serverUrl = it; localError = null; onClearError() },
                         username = username,
                         onUsernameChange = { username = it; localError = null; onClearError() },
                         password = password,
                         onPasswordChange = { password = it; localError = null; onClearError() },
                         showPassword = showPassword,
                         onTogglePassword = { showPassword = !showPassword },
-                        outputFormat = outputFormat,
-                        onSelectFormat = { outputFormat = it },
-                        m3uUrl = m3uUrl,
-                        onM3uUrlChange = { m3uUrl = it; localError = null; onClearError() },
-                        epgUrl = epgUrl,
-                        onEpgUrlChange = { epgUrl = it },
                         syncProgress = syncProgress,
                         displayedError = displayedError,
-                        onSubmit = {
-                            when (selectedTab) {
-                                0 -> {
-                                    if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
-                                        localError = "Please enter Host / Server URL, Username, and Password."
-                                    } else {
-                                        onConnectXtream(
-                                            playlistName.trim(),
-                                            serverUrl.trim(),
-                                            username.trim(),
-                                            password.trim(),
-                                            outputFormat
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    if (m3uUrl.isBlank()) {
-                                        localError = "Please enter an M3U Plus URL."
-                                    } else {
-                                        onConnectM3uUrl(playlistName.trim(), m3uUrl.trim(), epgUrl.trim())
-                                    }
-                                }
-                            }
-                        }
+                        onSubmit = submitLogin
                     )
 
                     PlaylistPortalDisclaimer()
@@ -893,7 +816,7 @@ private fun PlaylistTilesSection(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (playlist.type == PlaylistType.XTREAM) "Protected" else playlist.m3uUrl,
+                            text = "EDEN TV Account",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.75f),
                             maxLines = 1,
@@ -950,7 +873,7 @@ private fun PlaylistTilesSection(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Add Playlist",
+                    text = "Add Account",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.9f)
                 )
@@ -961,28 +884,18 @@ private fun PlaylistTilesSection(
 
 @Composable
 private fun PortalLoginFormCard(
-    selectedTab: Int,
-    onSelectTab: (Int) -> Unit,
-    playlistName: String,
-    onPlaylistNameChange: (String) -> Unit,
-    serverUrl: String,
-    onServerUrlChange: (String) -> Unit,
     username: String,
     onUsernameChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
     showPassword: Boolean,
     onTogglePassword: () -> Unit,
-    outputFormat: String,
-    onSelectFormat: (String) -> Unit,
-    m3uUrl: String,
-    onM3uUrlChange: (String) -> Unit,
-    epgUrl: String,
-    onEpgUrlChange: (String) -> Unit,
     syncProgress: SyncProgress,
     displayedError: String?,
     onSubmit: () -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -992,146 +905,62 @@ private fun PortalLoginFormCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color(0xFF23203D),
-                contentColor = Color.White,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp))
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { onSelectTab(0) },
-                    text = { Text("Xtream API", maxLines = 1) },
-                    modifier = Modifier.testTag("login_tab_xtream")
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { onSelectTab(1) },
-                    text = { Text("M3U URL", maxLines = 1) },
-                    modifier = Modifier.testTag("login_tab_m3u_url")
-                )
-            }
+            Text(
+                text = "Account Login",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
 
             OutlinedTextField(
-                value = playlistName,
-                onValueChange = onPlaylistNameChange,
-                label = { Text("Playlist Name (Optional)") },
-                placeholder = { Text("My IPTV") },
+                value = username,
+                onValueChange = onUsernameChange,
+                label = { Text("Username") },
+                placeholder = { Text("Enter username") },
+                leadingIcon = {
+                    Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("inline_name_input")
+                    .testTag("inline_xtream_user_input")
             )
 
-            if (selectedTab == 0) {
-                OutlinedTextField(
-                    value = serverUrl,
-                    onValueChange = onServerUrlChange,
-                    label = { Text("Host / Server URL") },
-                    placeholder = { Text("http://server.domain:8080") },
-                    leadingIcon = {
-                        Icon(Icons.Default.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("inline_xtream_host_input")
-                )
-
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = onUsernameChange,
-                    label = { Text("Username") },
-                    placeholder = { Text("Enter username") },
-                    leadingIcon = {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("inline_xtream_user_input")
-                )
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = onPasswordChange,
-                    label = { Text("Password") },
-                    placeholder = { Text("Enter password") },
-                    leadingIcon = {
-                        Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = onTogglePassword) {
-                            Icon(
-                                imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = "Toggle password visibility"
-                            )
-                        }
-                    },
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("inline_xtream_pass_input")
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Format:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                    FilterChip(
-                        selected = outputFormat == "m3u8",
-                        onClick = { onSelectFormat("m3u8") },
-                        label = { Text("HLS (.m3u8)") }
-                    )
-                    FilterChip(
-                        selected = outputFormat == "ts",
-                        onClick = { onSelectFormat("ts") },
-                        label = { Text("MPEG-TS (.ts)") }
-                    )
-                }
-            } else {
-                OutlinedTextField(
-                    value = m3uUrl,
-                    onValueChange = onM3uUrlChange,
-                    label = { Text("M3U Plus URL") },
-                    placeholder = { Text("http://provider.com/get.php?username=...&type=m3u_plus") },
-                    leadingIcon = {
-                        Icon(Icons.Default.AddLink, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("inline_m3u_url_input")
-                )
-                OutlinedTextField(
-                    value = epgUrl,
-                    onValueChange = onEpgUrlChange,
-                    label = { Text("XMLTV EPG URL (Optional)") },
-                    placeholder = { Text("Auto-detected from #EXTM3U if blank") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            OutlinedTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                label = { Text("Password") },
+                placeholder = { Text("Enter password") },
+                leadingIcon = {
+                    Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                },
+                trailingIcon = {
+                    IconButton(onClick = onTogglePassword) {
+                        Icon(
+                            imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = "Toggle password visibility"
+                        )
+                    }
+                },
+                singleLine = true,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        onSubmit()
+                    }
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("inline_xtream_pass_input")
+            )
 
             if (syncProgress.isSyncing) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1167,7 +996,10 @@ private fun PortalLoginFormCard(
 
             Button(
                 enabled = !syncProgress.isSyncing,
-                onClick = onSubmit,
+                onClick = {
+                    focusManager.clearFocus()
+                    onSubmit()
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1178,11 +1010,7 @@ private fun PortalLoginFormCard(
                 Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = when {
-                        syncProgress.isSyncing -> "Connecting..."
-                        selectedTab == 0 -> "Connect Xtream-Codes"
-                        else -> "Connect M3U URL"
-                    },
+                    text = if (syncProgress.isSyncing) "Connecting..." else "Login",
                     fontWeight = FontWeight.SemiBold
                 )
             }

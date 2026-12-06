@@ -12,6 +12,7 @@ import com.example.data.local.MediaType
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PreferencesManager
 import com.example.data.local.UserSettings
+import com.example.data.remote.XtreamApiClient
 import com.example.data.repository.IptvRepository
 import com.example.data.repository.SyncProgress
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -204,6 +205,22 @@ class MainViewModel(
             repository.deletePlaylist(playlistId)
             _statusBanner.value = "Playlist removed"
         }
+    }
+
+    fun loginPortalAccount(
+        username: String,
+        password: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val cleanUser = username.trim()
+        addXtreamPlaylist(
+            name = cleanUser.ifBlank { "EDEN IPTV" },
+            serverUrl = XtreamApiClient.INTEGRATED_PORTAL_URL,
+            username = cleanUser,
+            password = password.trim(),
+            outputFormat = settings.value.preferredXtreamOutput,
+            onComplete = onComplete
+        )
     }
 
     fun addXtreamPlaylist(

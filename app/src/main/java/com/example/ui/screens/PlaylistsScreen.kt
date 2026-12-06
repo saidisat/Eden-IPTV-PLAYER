@@ -17,10 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
@@ -37,18 +37,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,8 +77,7 @@ fun PlaylistsScreen(
     onRefreshPlaylist: (Long) -> Unit,
     onSyncEpg: (Long) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
-    onOpenAddXtream: () -> Unit,
-    onOpenAddM3uUrl: () -> Unit,
+    onOpenAddAccount: () -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSelectXtreamFormat: (String) -> Unit,
     onSelectBufferPreset: (BufferPreset) -> Unit,
@@ -98,12 +95,12 @@ fun PlaylistsScreen(
     ) {
         item {
             Text(
-                text = "Playlists & Settings",
+                text = "Account & Settings",
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Manage Xtream-Codes API accounts, M3U Plus sources, and player preferences.",
+                text = "Manage EDEN IPTV accounts and player preferences.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -114,34 +111,17 @@ fun PlaylistsScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Button(
+                onClick = onOpenAddAccount,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("playlists_add_xtream_btn"),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Button(
-                    onClick = onOpenAddXtream,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("playlists_add_xtream_btn"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Xtream API", maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onOpenAddM3uUrl,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("playlists_add_m3u_btn"),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("M3U URL", maxLines = 1)
-                }
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Login Account (Username & Password)", maxLines = 1)
             }
         }
 
@@ -149,7 +129,7 @@ fun PlaylistsScreen(
             item {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Saved Sources (${playlists.size})",
+                    text = "Saved Accounts (${playlists.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -328,13 +308,8 @@ private fun PlaylistSourceCard(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    val label = when (playlist.type) {
-                        PlaylistType.XTREAM -> "XTREAM"
-                        PlaylistType.M3U_URL -> "M3U URL"
-                        PlaylistType.M3U_FILE -> "M3U FILE"
-                    }
                     Text(
-                        text = label,
+                        text = if (playlist.isActive) "ACTIVE" else "SAVED",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -344,13 +319,8 @@ private fun PlaylistSourceCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            val subline = when (playlist.type) {
-                PlaylistType.XTREAM -> "${playlist.serverUrl}  •  ${playlist.username}"
-                PlaylistType.M3U_URL -> playlist.m3uUrl
-                PlaylistType.M3U_FILE -> "Local storage document"
-            }
             Text(
-                text = subline,
+                text = "User: ${playlist.username.ifBlank { playlist.name }}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -450,19 +420,15 @@ private fun PlaylistSourceCard(
 
 @Composable
 fun AddXtreamDialog(
-    defaultOutputFormat: String,
     syncProgress: SyncProgress,
     errorMessage: String?,
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, serverUrl: String, username: String, password: String, format: String) -> Unit
+    onSubmit: (username: String, password: String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var serverUrl by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    var outputFormat by remember { mutableStateOf(defaultOutputFormat) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val displayedError = validationError ?: errorMessage
@@ -471,7 +437,7 @@ fun AddXtreamDialog(
         onDismissRequest = { if (!syncProgress.isSyncing) onDismiss() },
         title = {
             Text(
-                "Add Xtream-Codes API",
+                "Login Account",
                 style = MaterialTheme.typography.headlineSmall
             )
         },
@@ -481,30 +447,11 @@ fun AddXtreamDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Playlist Name (Optional)") },
-                    placeholder = { Text("My Living Room TV") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("xtream_name_input")
-                )
-                OutlinedTextField(
-                    value = serverUrl,
-                    onValueChange = { serverUrl = it; validationError = null; onClearError() },
-                    label = { Text("Server URL") },
-                    placeholder = { Text("http://domain.com:8080") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("xtream_url_input")
-                )
-                OutlinedTextField(
                     value = username,
                     onValueChange = { username = it; validationError = null; onClearError() },
                     label = { Text("Username") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("xtream_user_input")
@@ -515,6 +462,7 @@ fun AddXtreamDialog(
                     label = { Text("Password") },
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
@@ -527,24 +475,6 @@ fun AddXtreamDialog(
                         .fillMaxWidth()
                         .testTag("xtream_pass_input")
                 )
-
-                Text(
-                    text = "Live Stream Format",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = outputFormat == "m3u8",
-                        onClick = { outputFormat = "m3u8" },
-                        label = { Text("HLS (.m3u8)") }
-                    )
-                    FilterChip(
-                        selected = outputFormat == "ts",
-                        onClick = { outputFormat = "ts" },
-                        label = { Text("MPEG-TS (.ts)") }
-                    )
-                }
 
                 if (syncProgress.isSyncing) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -573,159 +503,15 @@ fun AddXtreamDialog(
             Button(
                 enabled = !syncProgress.isSyncing,
                 onClick = {
-                    if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
-                        validationError = "Server URL, username, and password are required."
+                    if (username.isBlank() || password.isBlank()) {
+                        validationError = "Username and password are required."
                     } else {
-                        onSubmit(name.trim(), serverUrl.trim(), username.trim(), password.trim(), outputFormat)
+                        onSubmit(username.trim(), password.trim())
                     }
                 },
                 modifier = Modifier.testTag("xtream_connect_btn")
             ) {
-                Text(if (syncProgress.isSyncing) "Connecting..." else "Connect", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !syncProgress.isSyncing, onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
-
-@Composable
-fun AddM3uDialog(
-    initialTab: Int,
-    syncProgress: SyncProgress,
-    errorMessage: String?,
-    onClearError: () -> Unit,
-    onDismiss: () -> Unit,
-    onSubmitUrl: (name: String, m3uUrl: String, epgUrl: String) -> Unit,
-    onSubmitText: (name: String, rawText: String, epgUrl: String) -> Unit
-) {
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
-    var name by remember { mutableStateOf("") }
-    var m3uUrl by remember { mutableStateOf("") }
-    var rawText by remember { mutableStateOf("") }
-    var epgUrl by remember { mutableStateOf("") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    val displayedError = validationError ?: errorMessage
-
-    AlertDialog(
-        onDismissRequest = { if (!syncProgress.isSyncing) onDismiss() },
-        title = {
-            Text(
-                "Add M3U Plus Playlist",
-                style = MaterialTheme.typography.headlineSmall
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0; validationError = null; onClearError() },
-                        text = { Text("M3U URL", maxLines = 1) }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1; validationError = null; onClearError() },
-                        text = { Text("Paste URL/Text", maxLines = 1) }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Playlist Name (Optional)") },
-                    placeholder = { Text("Sports & News M3U") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("m3u_name_input")
-                )
-
-                if (selectedTab == 0) {
-                    OutlinedTextField(
-                        value = m3uUrl,
-                        onValueChange = { m3uUrl = it; validationError = null; onClearError() },
-                        label = { Text("M3U / M3U Plus URL") },
-                        placeholder = { Text("https://example.com/playlist.m3u8") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("m3u_url_input")
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = rawText,
-                        onValueChange = { rawText = it; validationError = null; onClearError() },
-                        label = { Text("Paste #EXTM3U Playlist Content") },
-                        placeholder = { Text("#EXTM3U\n#EXTINF:-1,Channel Name\nhttps://...") },
-                        minLines = 4,
-                        maxLines = 6,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("m3u_paste_input")
-                    )
-                }
-
-                OutlinedTextField(
-                    value = epgUrl,
-                    onValueChange = { epgUrl = it },
-                    label = { Text("XMLTV EPG URL (Optional)") },
-                    placeholder = { Text("Auto-detected from #EXTM3U if blank") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (syncProgress.isSyncing) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = syncProgress.message.ifBlank { "Importing..." },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        LinearProgressIndicator(
-                            progress = { syncProgress.progress.coerceIn(0.05f, 1f) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-
-                if (!displayedError.isNullOrBlank()) {
-                    Text(
-                        text = displayedError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !syncProgress.isSyncing,
-                onClick = {
-                    if (selectedTab == 0) {
-                        if (m3uUrl.isBlank()) {
-                            validationError = "Please enter an M3U Plus URL."
-                        } else {
-                            onSubmitUrl(name.trim(), m3uUrl.trim(), epgUrl.trim())
-                        }
-                    } else {
-                        if (rawText.isBlank()) {
-                            validationError = "Please paste your #EXTM3U playlist text."
-                        } else {
-                            onSubmitText(name.trim(), rawText, epgUrl.trim())
-                        }
-                    }
-                },
-                modifier = Modifier.testTag("m3u_import_btn")
-            ) {
-                Text(if (syncProgress.isSyncing) "Connecting..." else "Connect", fontWeight = FontWeight.SemiBold)
+                Text(if (syncProgress.isSyncing) "Connecting..." else "Login", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {

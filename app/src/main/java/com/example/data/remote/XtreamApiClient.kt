@@ -571,4 +571,8 @@ class XtreamApiClient(
     }
 
     private fun String.cleanNull(): String = if (this == "null") "" else this.trim()
+
+    companion object {
+        const val INTEGRATED_PORTAL_URL = "http://rv.saidisat.com"
+    }
 }

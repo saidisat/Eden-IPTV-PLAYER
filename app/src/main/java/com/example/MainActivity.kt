@@ -35,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,7 +52,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.data.local.MediaType
 import com.example.ui.navigation.EdenRoute
-import com.example.ui.screens.AddM3uDialog
 import com.example.ui.screens.AddXtreamDialog
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LiveTvScreen
@@ -144,8 +142,6 @@ private fun EdenAppRoot(
     val recentlyWatched by mainViewModel.recentlyWatched.collectAsStateWithLifecycle()
 
     var showAddXtreamDialog by remember { mutableStateOf(false) }
-    var showAddM3uDialog by remember { mutableStateOf(false) }
-    var m3uInitialTab by remember { mutableIntStateOf(0) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusBanner) {
@@ -275,11 +271,8 @@ private fun EdenAppRoot(
                             syncProgress = syncProgress,
                             dialogError = dialogError,
                             onClearError = mainViewModel::clearDialogError,
-                            onConnectXtream = { name, url, user, pass, fmt ->
-                                mainViewModel.addXtreamPlaylist(name, url, user, pass, fmt)
-                            },
-                            onConnectM3uUrl = { name, url, epg ->
-                                mainViewModel.addM3uUrlPlaylist(name, url, epg)
+                            onLogin = { user, pass ->
+                                mainViewModel.loginPortalAccount(user, pass)
                             },
                             onActivatePlaylist = mainViewModel::activatePlaylist,
                             onNavigateToFavorites = {
@@ -293,14 +286,9 @@ private fun EdenAppRoot(
                             onNavigateToMovies = { openTab(EdenRoute.Movies) },
                             onNavigateToSeries = { openTab(EdenRoute.Series) },
                             onNavigateToPlaylists = { openTab(EdenRoute.Playlists) },
-                            onOpenAddXtreamDialog = {
+                            onOpenAddAccountDialog = {
                                 mainViewModel.clearDialogError()
                                 showAddXtreamDialog = true
-                            },
-                            onOpenAddM3uDialog = {
-                                mainViewModel.clearDialogError()
-                                m3uInitialTab = 0
-                                showAddM3uDialog = true
                             },
                             onRefreshPlaylist = { mainViewModel.refreshPlaylist(it) },
                             onToggleDarkTheme = mainViewModel::setDarkTheme,
@@ -319,14 +307,10 @@ private fun EdenAppRoot(
                             filterState = liveFilter,
                             epgByChannel = epgByChannel,
                             syncProgress = syncProgress,
-                            defaultOutputFormat = settings.preferredXtreamOutput,
                             dialogError = dialogError,
                             onClearError = mainViewModel::clearDialogError,
-                            onConnectXtream = { name, url, user, pass, fmt ->
-                                mainViewModel.addXtreamPlaylist(name, url, user, pass, fmt)
-                            },
-                            onConnectM3uUrl = { name, url, epg ->
-                                mainViewModel.addM3uUrlPlaylist(name, url, epg)
+                            onLogin = { user, pass ->
+                                mainViewModel.loginPortalAccount(user, pass)
                             },
                             onActivatePlaylist = mainViewModel::activatePlaylist,
                             onSearchChange = mainViewModel::updateLiveSearch,
@@ -347,14 +331,10 @@ private fun EdenAppRoot(
                             movies = vodChannels,
                             filterState = vodFilter,
                             syncProgress = syncProgress,
-                            defaultOutputFormat = settings.preferredXtreamOutput,
                             dialogError = dialogError,
                             onClearError = mainViewModel::clearDialogError,
-                            onConnectXtream = { name, url, user, pass, fmt ->
-                                mainViewModel.addXtreamPlaylist(name, url, user, pass, fmt)
-                            },
-                            onConnectM3uUrl = { name, url, epg ->
-                                mainViewModel.addM3uUrlPlaylist(name, url, epg)
+                            onLogin = { user, pass ->
+                                mainViewModel.loginPortalAccount(user, pass)
                             },
                             onActivatePlaylist = mainViewModel::activatePlaylist,
                             onSearchChange = mainViewModel::updateVodSearch,
@@ -375,14 +355,10 @@ private fun EdenAppRoot(
                             seriesList = seriesChannels,
                             filterState = seriesFilter,
                             syncProgress = syncProgress,
-                            defaultOutputFormat = settings.preferredXtreamOutput,
                             dialogError = dialogError,
                             onClearError = mainViewModel::clearDialogError,
-                            onConnectXtream = { name, url, user, pass, fmt ->
-                                mainViewModel.addXtreamPlaylist(name, url, user, pass, fmt)
-                            },
-                            onConnectM3uUrl = { name, url, epg ->
-                                mainViewModel.addM3uUrlPlaylist(name, url, epg)
+                            onLogin = { user, pass ->
+                                mainViewModel.loginPortalAccount(user, pass)
                             },
                             onActivatePlaylist = mainViewModel::activatePlaylist,
                             onSearchChange = mainViewModel::updateSeriesSearch,
@@ -404,8 +380,7 @@ private fun EdenAppRoot(
                             onRefreshPlaylist = mainViewModel::refreshPlaylist,
                             onSyncEpg = mainViewModel::syncXmltvEpg,
                             onDeletePlaylist = mainViewModel::deletePlaylist,
-                            onOpenAddXtream = { mainViewModel.clearDialogError(); showAddXtreamDialog = true },
-                            onOpenAddM3uUrl = { mainViewModel.clearDialogError(); m3uInitialTab = 0; showAddM3uDialog = true },
+                            onOpenAddAccount = { mainViewModel.clearDialogError(); showAddXtreamDialog = true },
                             onToggleDarkTheme = mainViewModel::setDarkTheme,
                             onSelectXtreamFormat = mainViewModel::setPreferredXtreamOutput,
                             onSelectBufferPreset = mainViewModel::setBufferPreset,
@@ -475,34 +450,13 @@ private fun EdenAppRoot(
 
     if (showAddXtreamDialog) {
         AddXtreamDialog(
-            defaultOutputFormat = settings.preferredXtreamOutput,
             syncProgress = syncProgress,
             errorMessage = dialogError,
             onClearError = mainViewModel::clearDialogError,
             onDismiss = { showAddXtreamDialog = false; mainViewModel.clearDialogError() },
-            onSubmit = { name, url, user, pass, format ->
-                mainViewModel.addXtreamPlaylist(name, url, user, pass, format) { success ->
+            onSubmit = { user, pass ->
+                mainViewModel.loginPortalAccount(user, pass) { success ->
                     if (success) showAddXtreamDialog = false
-                }
-            }
-        )
-    }
-
-    if (showAddM3uDialog) {
-        AddM3uDialog(
-            initialTab = m3uInitialTab,
-            syncProgress = syncProgress,
-            errorMessage = dialogError,
-            onClearError = mainViewModel::clearDialogError,
-            onDismiss = { showAddM3uDialog = false; mainViewModel.clearDialogError() },
-            onSubmitUrl = { name, url, epg ->
-                mainViewModel.addM3uUrlPlaylist(name, url, epg) { success ->
-                    if (success) showAddM3uDialog = false
-                }
-            },
-            onSubmitText = { name, rawText, epg ->
-                mainViewModel.addM3uTextPlaylist(name, rawText, epg) { success ->
-                    if (success) showAddM3uDialog = false
                 }
             }
         )

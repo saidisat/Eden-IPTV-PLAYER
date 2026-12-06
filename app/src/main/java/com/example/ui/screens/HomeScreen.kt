@@ -50,7 +50,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -80,7 +79,6 @@ import com.example.data.local.UserSettings
 import com.example.data.local.BufferPreset
 import com.example.data.local.ChannelEntity
 import com.example.data.local.PlaylistEntity
-import com.example.data.local.PlaylistType
 import com.example.data.repository.SyncProgress
 import com.example.ui.components.ChannelLogoBox
 import com.example.ui.components.EmptyPlaylistOnboarding
@@ -104,16 +102,14 @@ fun HomeScreen(
     syncProgress: SyncProgress,
     dialogError: String?,
     onClearError: () -> Unit,
-    onConnectXtream: (name: String, serverUrl: String, username: String, password: String, format: String) -> Unit,
-    onConnectM3uUrl: (name: String, m3uUrl: String, epgUrl: String) -> Unit,
+    onLogin: (username: String, password: String) -> Unit,
     onActivatePlaylist: (Long) -> Unit,
     onNavigateToFavorites: () -> Unit,
     onNavigateToLive: () -> Unit,
     onNavigateToMovies: () -> Unit,
     onNavigateToSeries: () -> Unit,
     onNavigateToPlaylists: () -> Unit,
-    onOpenAddXtreamDialog: () -> Unit,
-    onOpenAddM3uDialog: () -> Unit,
+    onOpenAddAccountDialog: () -> Unit,
     onRefreshPlaylist: (Long) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSelectXtreamFormat: (String) -> Unit,
@@ -123,12 +119,10 @@ fun HomeScreen(
 ) {
     if (activePlaylist == null) {
         EmptyPlaylistOnboarding(
-            defaultOutputFormat = settings.preferredXtreamOutput,
             syncProgress = syncProgress,
             errorMessage = dialogError,
             onClearError = onClearError,
-            onConnectXtream = onConnectXtream,
-            onConnectM3uUrl = onConnectM3uUrl,
+            onLogin = onLogin,
             playlists = playlists,
             onActivatePlaylist = onActivatePlaylist,
             modifier = modifier
@@ -189,20 +183,8 @@ fun HomeScreen(
                 IboTopBar(
                     nowMs = nowMs,
                     activePlaylist = activePlaylist,
-                    onRefreshClick = {
-                        if (activePlaylist != null) {
-                            onRefreshPlaylist(activePlaylist.id)
-                        } else {
-                            onOpenAddXtreamDialog()
-                        }
-                    },
-                    onSearchClick = {
-                        if (activePlaylist != null) {
-                            onNavigateToLive()
-                        } else {
-                            onOpenAddXtreamDialog()
-                        }
-                    }
+                    onRefreshClick = { onRefreshPlaylist(activePlaylist.id) },
+                    onSearchClick = onNavigateToLive
                 )
             }
 
@@ -278,18 +260,12 @@ fun HomeScreen(
                     onChannelTheme = { showThemeModal = true },
                     onChangeServer = {
                         if (playlists.isEmpty()) {
-                            onOpenAddXtreamDialog()
+                            onOpenAddAccountDialog()
                         } else {
                             showChangeServerModal = true
                         }
                     },
-                    onUserAccount = {
-                        if (activePlaylist == null) {
-                            onOpenAddXtreamDialog()
-                        } else {
-                            showAccountModal = true
-                        }
-                    },
+                    onUserAccount = { showAccountModal = true },
                     onSettings = onNavigateToPlaylists
                 )
             }
@@ -307,7 +283,7 @@ fun HomeScreen(
         )
     }
 
-    if (showAccountModal && activePlaylist != null) {
+    if (showAccountModal) {
         UserAccountDialog(
             playlist = activePlaylist,
             onDismiss = { showAccountModal = false },
@@ -317,7 +293,7 @@ fun HomeScreen(
             },
             onSwitchServer = {
                 showAccountModal = false
-                onOpenAddXtreamDialog()
+                onOpenAddAccountDialog()
             }
         )
     }
@@ -330,13 +306,9 @@ fun HomeScreen(
                 showChangeServerModal = false
                 onActivatePlaylist(id)
             },
-            onAddXtream = {
+            onAddAccount = {
                 showChangeServerModal = false
-                onOpenAddXtreamDialog()
-            },
-            onAddM3u = {
-                showChangeServerModal = false
-                onOpenAddM3uDialog()
+                onOpenAddAccountDialog()
             }
         )
     }
@@ -355,7 +327,7 @@ fun HomeScreen(
 @Composable
 private fun IboTopBar(
     nowMs: Long,
-    activePlaylist: PlaylistEntity?,
+    activePlaylist: PlaylistEntity,
     onRefreshClick: () -> Unit,
     onSearchClick: () -> Unit
 ) {
@@ -366,14 +338,9 @@ private fun IboTopBar(
         SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(nowMs))
     }
     val expiryText = remember(activePlaylist) {
-        when {
-            activePlaylist == null -> "Not Connected"
-            activePlaylist.expirationTimestampSec != null ->
-                SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                    .format(Date(activePlaylist.expirationTimestampSec * 1000L))
-            activePlaylist.type == PlaylistType.XTREAM -> "Unlimited"
-            else -> "Active M3U"
-        }
+        activePlaylist.expirationTimestampSec?.let { sec ->
+            SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(sec * 1000L))
+        } ?: "Unlimited"
     }
 
     Column(
@@ -416,9 +383,9 @@ private fun IboTopBar(
                         color = Color.White
                     )
                     Text(
-                        text = activePlaylist?.name ?: "Xtream & M3U Portal",
+                        text = activePlaylist.username.ifBlank { activePlaylist.name },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (activePlaylist != null) EdenCrimsonBright else Color.White.copy(alpha = 0.65f),
+                        color = EdenCrimsonBright,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -476,14 +443,14 @@ private fun IboTopBar(
                         )
                     }
                     Surface(
-                        color = if (activePlaylist != null) EdenCrimson.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f),
+                        color = EdenCrimson.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = if (activePlaylist != null) "ONLINE" else "SIGN IN",
+                            text = "ONLINE",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (activePlaylist != null) EdenCrimsonBright else Color.White.copy(alpha = 0.8f),
+                            color = EdenCrimsonBright,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -506,7 +473,7 @@ private fun IboTopBar(
                     text = expiryText,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (activePlaylist == null) EdenCrimsonBright else Color.White,
+                    color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -547,7 +514,7 @@ private fun TopBarGlossyIconButton(
 
 @Composable
 private fun IboOrbHubRow(
-    activePlaylist: PlaylistEntity?,
+    activePlaylist: PlaylistEntity,
     favoritesCount: Int,
     recentCount: Int,
     onFavoritesClick: () -> Unit,
@@ -572,7 +539,7 @@ private fun IboOrbHubRow(
             ) {
                 IboMenuOrb(
                     label = "Live Favorites",
-                    count = if (activePlaylist != null && favoritesCount > 0) favoritesCount else null,
+                    count = if (favoritesCount > 0) favoritesCount else null,
                     icon = Icons.Filled.Star,
                     highlighted = true,
                     orbSize = orbSize,
@@ -581,7 +548,7 @@ private fun IboOrbHubRow(
                 )
                 IboMenuOrb(
                     label = "Live TV",
-                    count = activePlaylist?.totalChannels,
+                    count = activePlaylist.totalChannels,
                     icon = Icons.Default.Tv,
                     highlighted = false,
                     orbSize = orbSize,
@@ -590,7 +557,7 @@ private fun IboOrbHubRow(
                 )
                 IboMenuOrb(
                     label = "Movies",
-                    count = activePlaylist?.totalMovies,
+                    count = activePlaylist.totalMovies,
                     icon = Icons.Default.Movie,
                     highlighted = false,
                     orbSize = orbSize,
@@ -599,7 +566,7 @@ private fun IboOrbHubRow(
                 )
                 IboMenuOrb(
                     label = "Series",
-                    count = activePlaylist?.totalSeries,
+                    count = activePlaylist.totalSeries,
                     icon = Icons.Default.Theaters,
                     highlighted = false,
                     orbSize = orbSize,
@@ -628,7 +595,7 @@ private fun IboOrbHubRow(
                 ) {
                     IboMenuOrb(
                         label = "Live Favorites",
-                        count = if (activePlaylist != null && favoritesCount > 0) favoritesCount else null,
+                        count = if (favoritesCount > 0) favoritesCount else null,
                         icon = Icons.Filled.Star,
                         highlighted = true,
                         orbSize = orbSize,
@@ -637,7 +604,7 @@ private fun IboOrbHubRow(
                     )
                     IboMenuOrb(
                         label = "Live TV",
-                        count = activePlaylist?.totalChannels,
+                        count = activePlaylist.totalChannels,
                         icon = Icons.Default.Tv,
                         highlighted = false,
                         orbSize = orbSize,
@@ -646,7 +613,7 @@ private fun IboOrbHubRow(
                     )
                     IboMenuOrb(
                         label = "Movies",
-                        count = activePlaylist?.totalMovies,
+                        count = activePlaylist.totalMovies,
                         icon = Icons.Default.Movie,
                         highlighted = false,
                         orbSize = orbSize,
@@ -660,7 +627,7 @@ private fun IboOrbHubRow(
                 ) {
                     IboMenuOrb(
                         label = "Series",
-                        count = activePlaylist?.totalSeries,
+                        count = activePlaylist.totalSeries,
                         icon = Icons.Default.Theaters,
                         highlighted = false,
                         orbSize = orbSize,
@@ -778,7 +745,7 @@ private fun IboMenuOrb(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IboBottomDock(
-    activePlaylist: PlaylistEntity?,
+    activePlaylist: PlaylistEntity,
     onChannelTheme: () -> Unit,
     onChangeServer: () -> Unit,
     onUserAccount: () -> Unit,
@@ -790,7 +757,7 @@ private fun IboBottomDock(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Connection / Portal Info Box (real server/playlist details)
+        // Account / Catalog Info Box
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = Color(0xFF101218).copy(alpha = 0.92f),
@@ -801,25 +768,11 @@ private fun IboBottomDock(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val hostLabel = when {
-                    activePlaylist == null -> "Server Host: Not connected"
-                    activePlaylist.type == PlaylistType.XTREAM -> "Host: ${activePlaylist.serverUrl}"
-                    activePlaylist.type == PlaylistType.M3U_URL -> "M3U URL: ${activePlaylist.m3uUrl}"
-                    else -> "Source: Local M3U Playlist"
-                }
-                val userLabel = when {
-                    activePlaylist == null -> "Account: Sign in above or tap Change Server"
-                    activePlaylist.username.isNotBlank() -> "User: ${activePlaylist.username}  •  Status: ${activePlaylist.accountStatus.ifBlank { "Active" }}"
-                    else -> "Playlist: ${activePlaylist.name}"
-                }
-                val countLabel = if (activePlaylist != null) {
-                    "Live: ${activePlaylist.totalChannels}  •  Movies: ${activePlaylist.totalMovies}  •  Series: ${activePlaylist.totalSeries}"
-                } else {
-                    "Supports Xtream-Codes API & M3U Plus"
-                }
+                val userLabel = "User: ${activePlaylist.username.ifBlank { activePlaylist.name }}  •  Status: ${activePlaylist.accountStatus.ifBlank { "Active" }}"
+                val countLabel = "Live: ${activePlaylist.totalChannels}  •  Movies: ${activePlaylist.totalMovies}  •  Series: ${activePlaylist.totalSeries}"
 
                 Text(
-                    text = hostLabel,
+                    text = "Portal: EDEN TV",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -842,7 +795,7 @@ private fun IboBottomDock(
             }
         }
 
-        // Bottom Red-Badged Dock Buttons (Channel Theme, Change Server, User Account, Settings)
+        // Bottom Red-Badged Dock Buttons (Channel Theme, Switch Account, User Account, Settings)
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
@@ -857,7 +810,7 @@ private fun IboBottomDock(
                 modifier = Modifier.weight(1f)
             )
             IboDockButton(
-                label = "Change Server",
+                label = "Switch Account",
                 icon = Icons.Default.Dns,
                 onClick = onChangeServer,
                 testTag = "dock_change_server_btn",
@@ -1018,13 +971,7 @@ private fun UserAccountDialog(
         title = { Text("User Account") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AccountDetailRow("Profile", playlist.name)
-                AccountDetailRow("Type", playlist.type.name)
-                if (playlist.serverUrl.isNotBlank()) {
-                    AccountDetailRow("Host / URL", playlist.serverUrl)
-                } else if (playlist.m3uUrl.isNotBlank()) {
-                    AccountDetailRow("M3U URL", playlist.m3uUrl)
-                }
+                AccountDetailRow("Account", playlist.name)
                 if (playlist.username.isNotBlank()) {
                     AccountDetailRow("Username", playlist.username)
                 }
@@ -1048,7 +995,7 @@ private fun UserAccountDialog(
         },
         dismissButton = {
             TextButton(onClick = onSwitchServer) {
-                Text("Change Server")
+                Text("Switch Account")
             }
         }
     )
@@ -1075,12 +1022,11 @@ private fun ChangeServerDialog(
     playlists: List<PlaylistEntity>,
     onDismiss: () -> Unit,
     onSelectPlaylist: (Long) -> Unit,
-    onAddXtream: () -> Unit,
-    onAddM3u: () -> Unit
+    onAddAccount: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Change Server / Playlist") },
+        title = { Text("Switch Account") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 playlists.forEach { p ->
@@ -1105,7 +1051,7 @@ private fun ChangeServerDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = p.serverUrl.ifBlank { p.m3uUrl.ifBlank { "Local M3U" } },
+                                    text = if (p.isActive) "Active Account" else "Saved Account",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1124,17 +1070,11 @@ private fun ChangeServerDialog(
                 }
 
                 Button(
-                    onClick = onAddXtream,
+                    onClick = onAddAccount,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("+ Connect Xtream-Codes (Host / User / Pass)")
-                }
-                OutlinedButton(
-                    onClick = onAddM3u,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("+ Add M3U Plus URL / Paste")
+                    Text("+ Login New Account")
                 }
             }
         },
